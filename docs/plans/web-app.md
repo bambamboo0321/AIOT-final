@@ -1,0 +1,57 @@
+# SmartIntake — Web App 規劃
+
+> 建立：2026-12-14｜負責：`pi`（與 Claude 共同撰寫）
+> 狀態：架構與範圍已確認；**尚未撰寫程式**。
+> 本文件是 Web App 規劃的正本。修改前先 `git pull --rebase`。
+
+## 1. 已確認決策（2026-12-14）
+
+| ID | 決策 |
+|---|---|
+| W1 | **後端**：Web App 不以 n8n 當後端。瀏覽器 → Cloudflare Tunnel → Nginx（新增 `/app` 路由）→ FastAPI（新增 `/app/*`，需登入）→ Supabase。 |
+| W2 | **n8n 角色**：保留 AI Agent、主動提醒／排程、Discord 互動流程。Web 版 AI 問答由 FastAPI 在伺服器端轉呼叫 P1-6 Agent，瀏覽器不接觸 n8n 與 Agent Key。既有 n8n Workflow 不遷移、不重寫（P1-7 Baseline 建立在 P1-6 上）。 |
+| W3 | **協作**：程式碼在 `feat/web-app` branch，透過 PR 合併；`pi` 在 VS Code pull 後測試。 |
+| W4 | **登入**：Discord OAuth，身分直接對應 `discord_user_id`，與 H4 使用者綁定共用。 |
+| W5 | **前端**：Vite + React，視覺沿用 canvas 版設計稿。 |
+| W6 | **即時重量**：所有已登入的使用者都能看到兩台秤的即時重量。 |
+| W7 | **資料庫**：`pi-an` 直接取得 Supabase 存取權（以 Dashboard 邀請成員的方式；Key 只放在本人的 `.env`）。 |
+| W8 | **定位**：Web App 是主要介面；Discord 保留為輔助（傳送資料、確認、通知）。 |
+
+## 2. 職責分工：n8n vs FastAPI
+
+| 交給 n8n | 交給 FastAPI |
+|---|---|
+| LLM Agent、工具選擇 | 所有資料讀寫、授權、統計、營養計算 |
+| 定時提醒、主動推送到 Discord | Web App API、即時重量串流 |
+| 跨平台通知（Discord，未來 LINE） | 輸入驗證、飲水事件確認規則 |
+
+## 3. 即時重量顯示（W6）草案
+
+```
+Sensor Worker（host，systemd）
+  → 非阻塞 POST 最新濾波值（約 2 Hz）到 FastAPI internal endpoint（Internal Key）
+    → FastAPI 記憶體保存每台秤最新值
+      → SSE /app/scales/live（兩台秤，所有登入者）→ 瀏覽器（備援：1 秒 polling）
+```
+
+- 只是顯示，**不產生任何紀錄**；重量下降不等於喝水。
+- 推送失敗不得影響 `hx711_auto.py` 的讀值與事件偵測；只做增量修改。
+- 只送濾波後數值＋stable 旗標；被過濾的異常樣本不顯示為讀值。
+- Nginx 的 SSE 路由需關閉 buffering；Cloudflare Tunnel 相容性需實測。
+- 待確認：host 上的 worker 如何連到 api 容器。
+- 硬體 B 目前沒有常駐程式；食物秤串流需配合 H3（`pi-an`）。
+
+## 4. 開發順序
+
+1. 把 Pi 上現行的 FastAPI（`api`）程式同步進 repo（`backend/`），不改行為。
+2. 開 `feat/web-app`：Discord OAuth 登入、Session。
+3. `/app/*` 查詢 API：今日飲水、趨勢、飲食紀錄（食物欄位與 H3 在 `contracts/` 對齊）。
+4. 前端頁面（依 canvas 設計稿）。
+5. 即時重量（水秤先做，食物秤待 H3）。
+6. Web 版 AI 問答（FastAPI → P1-6）。
+7. Nginx `/app` 路由上線。
+
+## 5. 待確認
+
+- Pi 上 `api` 容器的對外 Port 與 host 連線方式。
+- `food_records` 欄位（H3）與使用者綁定／Session（H4）的 Contract。

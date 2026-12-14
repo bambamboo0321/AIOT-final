@@ -6,20 +6,25 @@
 
 ## 工作範圍
 
-- **A**：`hardware/`，與 B 共同審查 Sensor Event Contract。
-- **B**：`backend/`、`database/`、`agent/`；與 C 共同審查 Agent Tools。
-- **C**：`integrations/`、`frontend/`；與 A/B 確認人機互動與 Session。
+人員以 Pi Linux 帳號稱呼（`pi`、`pi-an`、`pi-57`），A／B 只指硬體（A = 水秤、B = 食物秤）。目前分工見 [`docs/team/README.md`](team/README.md)。早期的「A／B／C 成員分工」已停用。
+
 - **共用**：`contracts/`、`DESIGN.md`、`docs/`、`experiments/`，修改時通知受影響成員。
 
 ## Git 工作流程
 
-1. 以 `main` 最新版本建立功能分支，例如 `feat/hx711-reading`、`feat/food-schema`、`feat/n8n-webhook`。
+1. 以 `main` 最新版本建立功能分支，例如 `feat/h3-second-scale`、`feat/h4-user-switch`、`feat/web-app`。
 2. 每個 Issue 對應一個明確交付；避免同時改多個不相干模組。
 3. 提交前執行相關測試，檢查 `git diff`、Secrets、個資與大型輸出資料。
 4. 發 PR，填寫目的、改動範圍、驗證步驟、影響的 Contract／DB migration、風險與回復方法。
 5. 至少由**一位受影響的組員** review；涉及 Contract 的 PR 必須獲對接方確認。
 6. 檢查通過後合併 `main`；不直接 force push。
 7. 若暫未設定 Branch Protection，仍應自律遵守上述流程。
+
+### 例外：狀態檔直接進 `main`
+
+`docs/status/<帳號>.md` 每人只改自己的檔案，**可以直接 commit 到 `main`，不需要 PR**。改到共用的東西（schema、contract、Nginx、Docker、n8n、Pi 服務）時，務必同時更新自己的狀態檔。
+
+開工前執行 `scripts/team-status.sh`，查看其他人的狀態、各 branch 動態與 `main` 的新變更。詳見 [`docs/status/README.md`](status/README.md)。
 
 ## PR Checklist
 
