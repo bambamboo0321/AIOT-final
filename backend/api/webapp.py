@@ -27,7 +27,8 @@ from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
-from fastapi.responses import JSONResponse, RedirectResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
+from pathlib import Path
 
 REQUIRED_ENV = (
     "DISCORD_CLIENT_ID",
@@ -435,3 +436,34 @@ def create_router(
 
     router.current_user = current_user
     return router
+
+
+# ------------------------------------------------------------ static SPA ---
+
+def mount_static(app, static_dir):
+    """Serve the built Web App (frontend/web/dist) under /app/.
+
+    Must be called after the /app/api router is included, so API routes win.
+    Unknown paths fall back to index.html; nothing outside static_dir is served.
+    """
+    root = Path(static_dir).resolve()
+    index = root / "index.html"
+    if not index.is_file():
+        print(f"Web App static files not found in {root}", flush=True)
+        return
+
+    @app.get("/app", include_in_schema=False)
+    def app_root():
+        return RedirectResponse("/app/", status_code=302)
+
+    @app.get("/app/{path:path}", include_in_schema=False)
+    def app_static(path: str):
+        if path.startswith("api/"):
+            raise HTTPException(status_code=404)
+        target = (root / path).resolve()
+        if path and target.is_file() and root in target.parents:
+            cache = "public, max-age=31536000, immutable" if path.startswith("assets/") else "no-cache"
+            return FileResponse(target, headers={"Cache-Control": cache})
+        return FileResponse(index, headers={"Cache-Control": "no-cache"})
+
+    print(f"Web App static files served from {root}", flush=True)

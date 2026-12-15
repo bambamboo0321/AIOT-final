@@ -8,6 +8,15 @@ services:
       - /home/pi/smartintake/secrets/supabase.env
       - /home/pi/smartintake/secrets/api.env
       - /home/pi/smartintake/secrets/sensor.env
+      # Web App（2026-12-15）：Discord OAuth、Session、問 AI 設定
+      - /home/pi/smartintake/secrets/webapp.env
+
+    environment:
+      WEBAPP_STATIC_DIR: /app/web
+
+    volumes:
+      # frontend/web 的 npm run build 結果（唯讀）
+      - /home/pi/smartintake/web-dist:/app/web:ro
 
     ports:
       - "127.0.0.1:18081:8000"
