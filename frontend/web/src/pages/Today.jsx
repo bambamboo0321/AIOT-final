@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { AuthError, getPending, getWaterToday, resolvePending } from "../api.js";
 import { ChatIcon } from "../icons.jsx";
+import AskAI from "../AskAI.jsx";
 import { ml, timeLabel, todayLabel } from "../format.js";
 
 const R = 46;
@@ -27,6 +28,7 @@ export default function Today({ onAuthLost }) {
   const [pending, setPending] = useState([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [askOpen, setAskOpen] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -136,11 +138,12 @@ export default function Today({ onAuthLost }) {
         <div className="placeholder">食物秤整合開發中（H3），完成後顯示今日餐點與營養合計。</div>
       </section>
 
-      <div className="ask-ai disabled" aria-disabled="true">
+      <button className="ask-ai" onClick={() => setAskOpen(true)}>
         <ChatIcon />
         <span>問 AI：「我今天喝夠了嗎？」</span>
-        <span className="soon">即將推出</span>
-      </div>
+      </button>
+
+      {askOpen && <AskAI onClose={() => setAskOpen(false)} onAuthLost={onAuthLost} />}
     </>
   );
 }

@@ -135,6 +135,17 @@ def goal_suggestion(weight_kg):
     }
 
 
+class AskInput(BaseModel):
+    question: str = Field(min_length=1, max_length=300)
+
+
+# AI ask rate limit (per user, in memory): protects the shared Groq quota.
+AI_MIN_INTERVAL_S = 5
+AI_WINDOW_S, AI_WINDOW_MAX = 600, 20
+AI_TIMEOUT_S = 75
+AI_FALLBACK = "目前無法取得 AI 飲水分析，請稍後再試。既有飲水紀錄不受影響。"
+
+
 class ResolveInput(BaseModel):
     action: Literal["confirm", "reject"]
 
@@ -372,6 +383,55 @@ def create_router(
             prefer="resolution=merge-duplicates,return=minimal",
         )
         return load_profile(user)
+
+    # --------------------------------------------------------------- AI ---
+    # Same P1-6 n8n Agent as Discord. discord_user_id comes from the session;
+    # the Agent's tool uses it as a fixed parameter (never chosen by the LLM).
+    ai_url = os.environ.get("N8N_AGENT_WEBHOOK_URL", "")
+    ai_key = os.environ.get("SMARTINTAKE_AGENT_WEBHOOK_KEY", "")
+    ai_history = {}
+
+    def check_rate(uid):
+        now = time.time()
+        recent = [t for t in ai_history.get(uid, []) if now - t < AI_WINDOW_S]
+        if recent and now - recent[-1] < AI_MIN_INTERVAL_S:
+            raise HTTPException(429, "問得太快了，請等幾秒再問")
+        if len(recent) >= AI_WINDOW_MAX:
+            raise HTTPException(429, "短時間內問太多次了，請 10 分鐘後再試")
+        recent.append(now)
+        ai_history[uid] = recent
+
+    @router.post("/ai/ask")
+    def ai_ask(data: AskInput, request: Request):
+        user = current_user(request)
+        if not (ai_url and ai_key):
+            raise HTTPException(503, "AI 功能尚未設定")
+        question = data.question.strip()
+        if not question:
+            raise HTTPException(422, "請輸入問題")
+        check_rate(user["uid"])
+
+        payload = json.dumps({
+            "discord_user_id": user["did"],
+            "display_name": user["name"] or "user",
+            "question": question,
+        }).encode()
+        req = urllib.request.Request(ai_url, data=payload, method="POST", headers={
+            "Content-Type": "application/json",
+            "X-SmartIntake-Agent-Key": ai_key,
+        })
+        try:
+            with urllib.request.urlopen(req, timeout=AI_TIMEOUT_S) as response:
+                result = json.load(response)
+            answer = result.get("output") if isinstance(result, dict) else None
+            if not isinstance(answer, str) or not answer.strip():
+                raise ValueError("Missing AI output")
+            return {"answer": answer.strip()[:1900], "ok": True}
+        except urllib.error.HTTPError as exc:
+            print(f"Web App AI request failed: HTTP {exc.code}", flush=True)
+        except Exception as exc:  # timeout, network, bad JSON
+            print(f"Web App AI request failed: {type(exc).__name__}", flush=True)
+        return {"answer": AI_FALLBACK, "ok": False}
 
     router.current_user = current_user
     return router

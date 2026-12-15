@@ -124,6 +124,7 @@ a { color: #1D4ED8; text-decoration: none; }
 .seg.on { background: #fff; color: var(--text); font-weight: 700; }
 
 .ask-ai {
+  border: 0; width: 100%; text-align: left; cursor: pointer;
   background: var(--accent-soft); border-radius: 14px; padding: 14px 16px;
   display: flex; align-items: center; gap: 10px; color: var(--accent-ink); font-size: 14px;
 }
@@ -155,3 +156,27 @@ a { color: #1D4ED8; text-decoration: none; }
   color: var(--muted); font-size: 12px;
 }
 .tab.active { color: var(--text); font-weight: 700; }
+
+/* 問 AI bottom sheet */
+.sheet-backdrop {
+  position: fixed; inset: 0; background: rgba(22, 33, 29, .35); z-index: 20;
+  display: flex; align-items: flex-end; justify-content: center;
+}
+.sheet {
+  width: 100%; max-width: 430px; max-height: 85dvh; background: var(--bg);
+  border-radius: 20px 20px 0 0; padding: 20px 20px calc(20px + env(safe-area-inset-bottom));
+  display: flex; flex-direction: column; gap: 10px;
+}
+.chat { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; min-height: 200px; padding: 4px 0; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip {
+  border: 1px solid var(--border); background: #fff; border-radius: 999px; padding: 8px 12px;
+  cursor: pointer; font-size: 13px;
+}
+.bubble {
+  max-width: 85%; padding: 10px 12px; border-radius: 14px; font-size: 14px; line-height: 1.55;
+  white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.bubble.user { align-self: flex-end; background: var(--text); color: #fff; border-bottom-right-radius: 4px; }
+.bubble.ai { align-self: flex-start; background: #fff; border-bottom-left-radius: 4px; }
+.bubble.failed { background: #FEF2F2; color: #991B1B; }

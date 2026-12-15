@@ -44,3 +44,5 @@ export const saveProfile = (data) =>
   request("/profile", { method: "PUT", body: JSON.stringify(data) });
 
 export const LOGIN_URL = `${BASE}/auth/login`;
+export const askAI = (question) =>
+  request("/ai/ask", { method: "POST", body: JSON.stringify({ question }) });
