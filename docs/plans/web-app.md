@@ -59,7 +59,7 @@ Sensor Worker（host，systemd）
 | 步驟 | 狀態 |
 |---|---|
 | 1. 同步 Pi 程式 | ✅ PR #3（2026-12-15） |
-| 2. Discord OAuth 登入 | 🟡 程式完成（`feat/web-app`），待 Mac 實測 |
+| 2. Discord OAuth 登入 | ✅ Mac 本機實測登入成功（2026-12-15 10:42，`feat/web-app`） |
 
 ## 6. 待確認
 
