@@ -62,7 +62,7 @@ Sensor Worker（host，systemd）
 |---|---|
 | 1. 同步 Pi 程式 | ✅ PR #3（2026-12-15） |
 | 2. Discord OAuth 登入 | ✅ Mac 本機實測登入成功（2026-12-15 10:42，`feat/web-app`） |
-| 3. 三分頁介面＋今日飲水＋杯墊確認＋個人資料／飲水目標 | 🟡 程式完成（假資料測試通過），待 Mac 以真實資料實測 |
+| 3. 三分頁介面＋今日飲水＋杯墊確認＋個人資料／飲水目標 | ✅ Mac 本機以真實資料實測通過（2026-12-15 11:54；模擬杯墊事件、目標儲存；service_role 權限見 `database/migrations/20261215_webapp_profile_grants.sql`） |
 
 ## 6. 待確認
 
