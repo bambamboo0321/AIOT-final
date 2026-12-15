@@ -1,3 +1,5 @@
+> 歷史 v0.1 模擬。量測中禁止切換及 120 秒作廢已失效，勿用於新版驗收。參見 [新版規格](../../contracts/h4-session.md)。
+
 # H4 本機雙秤模擬
 
 依 [H4 Draft v0.1](../../contracts/h4-session.md) 建立。從 repo 根目錄使用 Python 3.12 與既有 venv。新環境先執行 `.venv/bin/python -m pip install -r backend/api/requirements.txt pytest httpx`。
