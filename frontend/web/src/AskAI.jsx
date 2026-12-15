@@ -3,11 +3,26 @@ import { askAI, AuthError } from "./api.js";
 
 const SUGGESTIONS = ["我今天喝夠了嗎？", "昨天喝了多少？", "過去 7 天平均每天喝多少？", "最近喝水的趨勢如何？"];
 
-// Minimal, safe markdown: **bold** only (rendered as React nodes, never HTML).
-function renderText(text) {
+// Minimal, safe markdown for Agent replies (React nodes only, never HTML):
+// **bold**, "> " quote lines, "- " / "* " bullets.
+function inline(text, key) {
   return text.split(/(\*\*[^*]+\*\*)/g).map((part, i) =>
-    part.startsWith("**") && part.endsWith("**") ? <b key={i}>{part.slice(2, -2)}</b> : part
+    part.startsWith("**") && part.endsWith("**") && part.length > 4
+      ? <b key={`${key}-${i}`}>{part.slice(2, -2)}</b>
+      : part
   );
+}
+
+function renderText(text) {
+  return text.split("\n").map((line, i) => {
+    if (/^>\s?/.test(line)) {
+      return <div key={i} className="md-quote">{inline(line.replace(/^>\s?/, ""), i)}</div>;
+    }
+    if (/^[-*]\s+/.test(line)) {
+      return <div key={i} className="md-li">• {inline(line.replace(/^[-*]\s+/, ""), i)}</div>;
+    }
+    return <div key={i}>{line ? inline(line, i) : "\u00a0"}</div>;
+  });
 }
 
 export default function AskAI({ onClose, onAuthLost }) {

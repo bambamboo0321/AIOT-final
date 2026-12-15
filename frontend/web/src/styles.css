@@ -180,3 +180,5 @@ a { color: #1D4ED8; text-decoration: none; }
 .bubble.user { align-self: flex-end; background: var(--text); color: #fff; border-bottom-right-radius: 4px; }
 .bubble.ai { align-self: flex-start; background: #fff; border-bottom-left-radius: 4px; }
 .bubble.failed { background: #FEF2F2; color: #991B1B; }
+.md-quote { border-left: 3px solid var(--border); padding-left: 8px; color: var(--muted); }
+.md-li { padding-left: 4px; }
