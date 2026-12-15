@@ -16,6 +16,11 @@
 | W6 | **即時重量**：所有已登入的使用者都能看到兩台秤的即時重量。 |
 | W7 | **資料庫**：`pi-an` 直接取得 Supabase 存取權（以 Dashboard 邀請成員的方式；Key 只放在本人的 `.env`）。 |
 | W8 | **定位**：Web App 是主要介面；Discord 保留為輔助（傳送資料、確認、通知）。 |
+| W9 | **網址（12-15）**：新子網域 `smartintake.bambamboo.xyz`（Cloudflare Public Hostname → Nginx），與 Webhook 網域分開。 |
+| W10 | **開發方式（12-15）**：Mac 本機同時跑 FastAPI（`./dev.sh`）與 Vite，連同一個 Supabase；正式環境不受影響。 |
+| W12 | **未來功能顯示（12-15）**：拍照估算、InBody 保留在畫面上，灰階並標「未來功能」；H3 相關區塊標「開發中」。 |
+| W13 | **飲水目標（12-15）**：依體重建議 30～35 ml/kg（一般估算），使用者可修改並儲存；目標從設定日起沿用。身高、體重存 `app_users` 既有欄位。 |
+| W11 | **Session（12-15）**：HMAC 簽章的 HttpOnly Cookie（SameSite=Lax、7 天），內含 app_user id 與 discord_user_id；Web App 路由只在 WEBAPP_* 變數齊全時掛載。 |
 
 ## 2. 職責分工：n8n vs FastAPI
 
@@ -51,7 +56,15 @@ Sensor Worker（host，systemd）
 6. Web 版 AI 問答（FastAPI → P1-6）。
 7. Nginx `/app` 路由上線。
 
-## 5. 待確認
+## 5. 進度
 
-- Pi 上 `api` 容器的對外 Port 與 host 連線方式。
+| 步驟 | 狀態 |
+|---|---|
+| 1. 同步 Pi 程式 | ✅ PR #3（2026-12-15） |
+| 2. Discord OAuth 登入 | ✅ Mac 本機實測登入成功（2026-12-15 10:42，`feat/web-app`） |
+| 3. 三分頁介面＋今日飲水＋杯墊確認＋個人資料／飲水目標 | ✅ Mac 本機以真實資料實測通過（2026-12-15 11:54；模擬杯墊事件、目標儲存；service_role 權限見 `database/migrations/20261215_webapp_profile_grants.sql`） |
+
+## 6. 待確認
+
+- ~~Pi 上 `api` 容器的對外 Port~~ → `127.0.0.1:18081`，host 上的 Sensor Worker 可直接呼叫。
 - `food_records` 欄位（H3）與使用者綁定／Session（H4）的 Contract。

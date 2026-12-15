@@ -43,6 +43,28 @@
 | POST | `/internal/discord/water/statistics` | Internal Key | 30 天內 confirmed 紀錄統計（P1-6 Agent Tool） |
 
 
+## Web App 路由（`webapp.py`，`feat/web-app`）
+
+只有 `DISCORD_CLIENT_ID`、`DISCORD_CLIENT_SECRET`、`WEBAPP_SESSION_SECRET`、`WEBAPP_BASE_URL` 都有值時才會掛載；Pi 上沒設定這些變數時，現行服務完全不受影響。
+
+| Method | Path | 說明 |
+|---|---|---|
+| GET | `/app/api/auth/login` | 導向 Discord 授權（scope `identify`，附 state Cookie） |
+| GET | `/app/api/auth/callback` | 驗證 state → 交換 token → 取得 Discord 使用者 → `get_or_create_discord_user` → 發 Session Cookie |
+| POST | `/app/api/auth/logout` | 清除 Session |
+| GET | `/app/api/me` | 目前登入者；未登入回 401 |
+| GET | `/app/api/water/today` | 今日 confirmed 飲水合計、目標、最近紀錄 |
+| GET | `/app/api/water/pending` | 待確認的杯墊事件（沿用 `discord_water_pending`） |
+| POST | `/app/api/water/pending/{id}` | `{"action": "confirm"\|"reject"}`（沿用 `discord_water_resolve`） |
+| GET | `/app/api/profile` | 身高、體重、目前飲水目標、依體重的建議範圍 |
+| PUT | `/app/api/profile` | 更新身高／體重（`app_users`），飲水目標寫入今天的 `daily_goals`（upsert） |
+
+**飲水目標規則（2026-12-15）**：取 `goal_date <= 今天` 最近的一筆（設定後一直沿用到下次修改）；沒有設定時為 1500。`/internal/discord/water/today` 也改用同一規則（`get_current_water_goal`），部署後 Discord 與 Web App 顯示一致。
+
+身分規則：`/app/api/*` 一律從簽章 Session Cookie（HttpOnly、SameSite=Lax、7 天）取得使用者，不接受前端傳入的 ID。
+
+本機開發：`cp .env.example .env` 填值後執行 `./dev.sh`。
+
 ## 已知事項
 
 - 早期 N4 路由使用寫死的 `TEST_DISCORD_ID`，Agent 沒有呼叫。

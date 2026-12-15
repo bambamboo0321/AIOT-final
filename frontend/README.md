@@ -4,4 +4,4 @@
 
 以端對端問答與紀錄 MVP 優先；展示深度依期末進度調整。
 
-**狀態：尚未提交前端程式。**
+**狀態：** Web App（Vite + React）在 [`web/`](web/README.md)，開發中（`feat/web-app`）。
