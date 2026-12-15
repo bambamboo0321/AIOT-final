@@ -20,7 +20,13 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+from datetime import datetime, timedelta
+from decimal import Decimal
+from typing import Literal
+from uuid import UUID
+
 from fastapi import APIRouter, HTTPException, Request
+from pydantic import BaseModel, Field
 from fastapi.responses import JSONResponse, RedirectResponse
 
 REQUIRED_ENV = (
@@ -108,7 +114,48 @@ def _avatar_url(user):
 
 # ----------------------------------------------------------------- router ---
 
-def create_router(get_or_create_discord_user):
+# Water goal suggestion: body weight (kg) x 30-35 ml, a common general estimate.
+# Shown to users as a general estimate only; users can set their own goal.
+GOAL_ML_PER_KG = (30, 35)
+GOAL_MIN_ML, GOAL_MAX_ML = 500, 5000
+
+
+def _round50(value):
+    return int(round(value / 50.0) * 50)
+
+
+def goal_suggestion(weight_kg):
+    if not weight_kg:
+        return None
+    w = float(weight_kg)
+    return {
+        "min_ml": _round50(w * GOAL_ML_PER_KG[0]),
+        "max_ml": _round50(w * GOAL_ML_PER_KG[1]),
+        "basis": "體重(kg) × 30～35 ml（一般估算）",
+    }
+
+
+class ResolveInput(BaseModel):
+    action: Literal["confirm", "reject"]
+
+
+class ProfileInput(BaseModel):
+    height_cm: Decimal | None = Field(default=None, gt=50, le=250)
+    weight_kg: Decimal | None = Field(default=None, gt=20, le=300)
+    water_goal_ml: int = Field(ge=GOAL_MIN_ML, le=GOAL_MAX_ML)
+
+
+def create_router(
+    *,
+    get_or_create_discord_user,
+    db_request,
+    get_current_water_goal,
+    water_pending,
+    water_resolve,
+    DiscordUserInput,
+    WaterDecisionInput,
+    tz,
+):
     client_id = os.environ["DISCORD_CLIENT_ID"]
     client_secret = os.environ["DISCORD_CLIENT_SECRET"]
     session_secret = os.environ["WEBAPP_SESSION_SECRET"]
@@ -209,5 +256,122 @@ def create_router(get_or_create_discord_user):
             "avatar_url": user.get("avatar"),
         }
 
-    router.current_user = current_user  # reused by later /app/api/* routes
+    # ------------------------------------------------------------ water ---
+    # Every route below takes the user from the session (current_user),
+    # never from the request body or query string.
+
+    @router.get("/water/today")
+    def water_today(request: Request):
+        user = current_user(request)
+        today = datetime.now(tz).date()
+        start = datetime.combine(today, datetime.min.time(), tz)
+        end = start + timedelta(days=1)
+
+        records = db_request("GET", "water_records", {
+            "select": "id,amount_ml,source,recorded_at",
+            "user_id": f"eq.{user['uid']}",
+            "status": "eq.confirmed",
+            "recorded_at": [f"gte.{start.isoformat()}", f"lt.{end.isoformat()}"],
+            "order": "recorded_at.desc",
+        }) or []
+
+        consumed = sum((Decimal(str(r["amount_ml"])) for r in records), Decimal("0"))
+        goal = get_current_water_goal(user["uid"], today)
+        return {
+            "date": today.isoformat(),
+            "timezone": "Asia/Taipei",
+            "consumed_ml": float(consumed),
+            "goal_ml": goal,
+            "remaining_ml": float(max(Decimal(goal) - consumed, Decimal("0"))),
+            "records": [
+                {
+                    "id": r["id"],
+                    "amount_ml": float(r["amount_ml"]),
+                    "source": r["source"],
+                    "recorded_at": r["recorded_at"],
+                }
+                for r in records
+            ],
+        }
+
+    @router.get("/water/pending")
+    def water_pending_route(request: Request):
+        user = current_user(request)
+        result = water_pending(DiscordUserInput(
+            discord_user_id=user["did"], display_name=user["name"] or "user",
+        ))
+        records = result.get("records") or []
+        return {
+            "records": [
+                {
+                    "id": r["id"],
+                    "amount_ml": float(r["amount_ml"]),
+                    "created_at": r["created_at"],
+                }
+                for r in records
+            ],
+        }
+
+    @router.post("/water/pending/{record_id}")
+    def water_resolve_route(record_id: UUID, data: ResolveInput, request: Request):
+        user = current_user(request)
+        return water_resolve(WaterDecisionInput(
+            discord_user_id=user["did"], record_id=record_id, action=data.action,
+        ))
+
+    # ---------------------------------------------------------- profile ---
+
+    def load_profile(user):
+        rows = db_request("GET", "app_users", {
+            "select": "display_name,height_cm,weight_kg",
+            "id": f"eq.{user['uid']}",
+            "limit": "1",
+        }) or []
+        row = rows[0] if rows else {}
+        today = datetime.now(tz).date()
+        explicit = db_request("GET", "daily_goals", {
+            "select": "goal_date",
+            "user_id": f"eq.{user['uid']}",
+            "goal_date": f"lte.{today.isoformat()}",
+            "limit": "1",
+        }) or []
+        weight = row.get("weight_kg")
+        return {
+            "display_name": row.get("display_name") or user["name"],
+            "height_cm": float(row["height_cm"]) if row.get("height_cm") is not None else None,
+            "weight_kg": float(weight) if weight is not None else None,
+            "water_goal_ml": get_current_water_goal(user["uid"], today),
+            "goal_is_default": not explicit,
+            "suggestion": goal_suggestion(weight),
+        }
+
+    @router.get("/profile")
+    def profile(request: Request):
+        return load_profile(current_user(request))
+
+    @router.put("/profile")
+    def update_profile(data: ProfileInput, request: Request):
+        user = current_user(request)
+        db_request(
+            "PATCH", "app_users", {"id": f"eq.{user['uid']}"},
+            payload={
+                "height_cm": float(data.height_cm) if data.height_cm is not None else None,
+                "weight_kg": float(data.weight_kg) if data.weight_kg is not None else None,
+            },
+            prefer="return=minimal",
+        )
+        # Goal takes effect from today and carries forward until changed.
+        today = datetime.now(tz).date()
+        db_request(
+            "POST", "daily_goals", {"on_conflict": "user_id,goal_date"},
+            payload={
+                "user_id": user["uid"],
+                "goal_date": today.isoformat(),
+                "water_goal_ml": data.water_goal_ml,
+            },
+            prefer="resolution=merge-duplicates,return=minimal",
+        )
+        return load_profile(user)
+
+    router.current_user = current_user
     return router

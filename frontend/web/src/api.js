@@ -2,15 +2,44 @@
 // so the browser sends it automatically; JS never sees or sends a user ID.
 const BASE = "/app/api";
 
-export async function getMe() {
-  const res = await fetch(`${BASE}/me`, { credentials: "same-origin" });
-  if (res.status === 401) return null;
-  if (!res.ok) throw new Error(`me: HTTP ${res.status}`);
+export class AuthError extends Error {}
+
+async function request(path, options = {}) {
+  const res = await fetch(`${BASE}${path}`, {
+    credentials: "same-origin",
+    headers: options.body ? { "Content-Type": "application/json" } : undefined,
+    ...options,
+  });
+  if (res.status === 401) throw new AuthError("Not logged in");
+  if (!res.ok) {
+    let detail = `HTTP ${res.status}`;
+    try {
+      const data = await res.json();
+      if (typeof data.detail === "string") detail = data.detail;
+    } catch {
+      /* ignore */
+    }
+    throw new Error(detail);
+  }
   return res.json();
 }
 
-export async function logout() {
-  await fetch(`${BASE}/auth/logout`, { method: "POST", credentials: "same-origin" });
+export async function getMe() {
+  try {
+    return await request("/me");
+  } catch (err) {
+    if (err instanceof AuthError) return null;
+    throw err;
+  }
 }
+
+export const logout = () => request("/auth/logout", { method: "POST" });
+export const getWaterToday = () => request("/water/today");
+export const getPending = () => request("/water/pending");
+export const resolvePending = (id, action) =>
+  request(`/water/pending/${id}`, { method: "POST", body: JSON.stringify({ action }) });
+export const getProfile = () => request("/profile");
+export const saveProfile = (data) =>
+  request("/profile", { method: "PUT", body: JSON.stringify(data) });
 
 export const LOGIN_URL = `${BASE}/auth/login`;

@@ -290,6 +290,22 @@ def get_or_create_discord_user(discord_id, display_name):
     return rows[0]["id"]
 
 
+def get_current_water_goal(user_id, today):
+    """Most recent goal set on or before `today` (goals carry forward)."""
+    goals = db_request(
+        "GET",
+        "daily_goals",
+        {
+            "select": "water_goal_ml,goal_date",
+            "user_id": f"eq.{user_id}",
+            "goal_date": f"lte.{today.isoformat()}",
+            "order": "goal_date.desc",
+            "limit": "1",
+        },
+    )
+    return goals[0]["water_goal_ml"] if goals else 1500
+
+
 @app.post(
     "/internal/discord/water/add",
     dependencies=[Depends(verify_internal_key)],
@@ -354,22 +370,11 @@ def discord_water_today(data: DiscordUserInput):
         },
     )
 
-    goals = db_request(
-        "GET",
-        "daily_goals",
-        {
-            "select": "water_goal_ml",
-            "user_id": f"eq.{user_id}",
-            "goal_date": f"eq.{today.isoformat()}",
-            "limit": "1",
-        },
-    )
-
     consumed = sum(
         (Decimal(str(r["amount_ml"])) for r in records),
         Decimal("0"),
     )
-    goal = goals[0]["water_goal_ml"] if goals else 1500
+    goal = get_current_water_goal(user_id, today)
 
     return {
         "status": "ok",
@@ -845,7 +850,16 @@ def discord_water_statistics(data: DiscordUserInput):
 from webapp import create_router, webapp_enabled
 
 if webapp_enabled():
-    app.include_router(create_router(get_or_create_discord_user))
+    app.include_router(create_router(
+        get_or_create_discord_user=get_or_create_discord_user,
+        db_request=db_request,
+        get_current_water_goal=get_current_water_goal,
+        water_pending=discord_water_pending,
+        water_resolve=discord_water_resolve,
+        DiscordUserInput=DiscordUserInput,
+        WaterDecisionInput=WaterDecisionInput,
+        tz=TZ,
+    ))
     print("Web App routes enabled: /app/api/*", flush=True)
 else:
     print("Web App routes disabled (WEBAPP_* env not set)", flush=True)

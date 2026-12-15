@@ -18,6 +18,8 @@
 | W8 | **定位**：Web App 是主要介面；Discord 保留為輔助（傳送資料、確認、通知）。 |
 | W9 | **網址（12-15）**：新子網域 `smartintake.bambamboo.xyz`（Cloudflare Public Hostname → Nginx），與 Webhook 網域分開。 |
 | W10 | **開發方式（12-15）**：Mac 本機同時跑 FastAPI（`./dev.sh`）與 Vite，連同一個 Supabase；正式環境不受影響。 |
+| W12 | **未來功能顯示（12-15）**：拍照估算、InBody 保留在畫面上，灰階並標「未來功能」；H3 相關區塊標「開發中」。 |
+| W13 | **飲水目標（12-15）**：依體重建議 30～35 ml/kg（一般估算），使用者可修改並儲存；目標從設定日起沿用。身高、體重存 `app_users` 既有欄位。 |
 | W11 | **Session（12-15）**：HMAC 簽章的 HttpOnly Cookie（SameSite=Lax、7 天），內含 app_user id 與 discord_user_id；Web App 路由只在 WEBAPP_* 變數齊全時掛載。 |
 
 ## 2. 職責分工：n8n vs FastAPI
@@ -60,6 +62,7 @@ Sensor Worker（host，systemd）
 |---|---|
 | 1. 同步 Pi 程式 | ✅ PR #3（2026-12-15） |
 | 2. Discord OAuth 登入 | ✅ Mac 本機實測登入成功（2026-12-15 10:42，`feat/web-app`） |
+| 3. 三分頁介面＋今日飲水＋杯墊確認＋個人資料／飲水目標 | 🟡 程式完成（假資料測試通過），待 Mac 以真實資料實測 |
 
 ## 6. 待確認
 
