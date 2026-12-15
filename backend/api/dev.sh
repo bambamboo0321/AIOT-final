@@ -13,10 +13,16 @@ done
 [ -n "$PY" ] || { echo "需要 Python 3.10 以上：brew install python@3.12"; exit 1; }
 
 if [ ! -x .venv/bin/uvicorn ]; then
-  echo "建立 .venv（$($PY --version)）…"
   rm -rf .venv
-  "$PY" -m venv .venv
-  .venv/bin/pip install -q -r requirements.txt
+  if command -v uv >/dev/null 2>&1; then
+    echo "建立 .venv（uv，$($PY --version)）…"
+    uv venv -q --python "$PY" .venv
+    uv pip install -q --python .venv/bin/python -r requirements.txt
+  else
+    echo "建立 .venv（$($PY --version)）…"
+    "$PY" -m venv .venv
+    .venv/bin/pip install -q -r requirements.txt
+  fi
 fi
 
 set -a; . ./.env; set +a
