@@ -43,6 +43,21 @@
 | POST | `/internal/discord/water/statistics` | Internal Key | 30 天內 confirmed 紀錄統計（P1-6 Agent Tool） |
 
 
+## Web App 路由（`webapp.py`，`feat/web-app`）
+
+只有 `DISCORD_CLIENT_ID`、`DISCORD_CLIENT_SECRET`、`WEBAPP_SESSION_SECRET`、`WEBAPP_BASE_URL` 都有值時才會掛載；Pi 上沒設定這些變數時，現行服務完全不受影響。
+
+| Method | Path | 說明 |
+|---|---|---|
+| GET | `/app/api/auth/login` | 導向 Discord 授權（scope `identify`，附 state Cookie） |
+| GET | `/app/api/auth/callback` | 驗證 state → 交換 token → 取得 Discord 使用者 → `get_or_create_discord_user` → 發 Session Cookie |
+| POST | `/app/api/auth/logout` | 清除 Session |
+| GET | `/app/api/me` | 目前登入者；未登入回 401 |
+
+身分規則：`/app/api/*` 一律從簽章 Session Cookie（HttpOnly、SameSite=Lax、7 天）取得使用者，不接受前端傳入的 ID。
+
+本機開發：`cp .env.example .env` 填值後執行 `./dev.sh`。
+
 ## 已知事項
 
 - 早期 N4 路由使用寫死的 `TEST_DISCORD_ID`，Agent 沒有呼叫。

@@ -16,6 +16,9 @@
 | W6 | **即時重量**：所有已登入的使用者都能看到兩台秤的即時重量。 |
 | W7 | **資料庫**：`pi-an` 直接取得 Supabase 存取權（以 Dashboard 邀請成員的方式；Key 只放在本人的 `.env`）。 |
 | W8 | **定位**：Web App 是主要介面；Discord 保留為輔助（傳送資料、確認、通知）。 |
+| W9 | **網址（12-15）**：新子網域 `smartintake.bambamboo.xyz`（Cloudflare Public Hostname → Nginx），與 Webhook 網域分開。 |
+| W10 | **開發方式（12-15）**：Mac 本機同時跑 FastAPI（`./dev.sh`）與 Vite，連同一個 Supabase；正式環境不受影響。 |
+| W11 | **Session（12-15）**：HMAC 簽章的 HttpOnly Cookie（SameSite=Lax、7 天），內含 app_user id 與 discord_user_id；Web App 路由只在 WEBAPP_* 變數齊全時掛載。 |
 
 ## 2. 職責分工：n8n vs FastAPI
 
@@ -51,7 +54,14 @@ Sensor Worker（host，systemd）
 6. Web 版 AI 問答（FastAPI → P1-6）。
 7. Nginx `/app` 路由上線。
 
-## 5. 待確認
+## 5. 進度
 
-- Pi 上 `api` 容器的對外 Port 與 host 連線方式。
+| 步驟 | 狀態 |
+|---|---|
+| 1. 同步 Pi 程式 | ✅ PR #3（2026-12-15） |
+| 2. Discord OAuth 登入 | 🟡 程式完成（`feat/web-app`），待 Mac 實測 |
+
+## 6. 待確認
+
+- ~~Pi 上 `api` 容器的對外 Port~~ → `127.0.0.1:18081`，host 上的 Sensor Worker 可直接呼叫。
 - `food_records` 欄位（H3）與使用者綁定／Session（H4）的 Contract。

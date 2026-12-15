@@ -837,3 +837,15 @@ def discord_water_statistics(data: DiscordUserInput):
         },
         "daily": days,
     }
+
+
+# --- Web App (/app/api/*) --------------------------------------------------
+# Mounted only when the WEBAPP_* / DISCORD_CLIENT_* variables are set, so the
+# existing internal routes keep working unchanged without them.
+from webapp import create_router, webapp_enabled
+
+if webapp_enabled():
+    app.include_router(create_router(get_or_create_discord_user))
+    print("Web App routes enabled: /app/api/*", flush=True)
+else:
+    print("Web App routes disabled (WEBAPP_* env not set)", flush=True)
