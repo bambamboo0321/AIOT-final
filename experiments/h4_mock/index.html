@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SmartIntake · 雙秤實驗室</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f1f4ef;color:#16392f;font:16px/1.6 system-ui,sans-serif}
+main{max-width:940px;margin:auto;padding:32px 18px}header,.row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+small,footer{color:#506961}header b{letter-spacing:1px}h1{font-size:clamp(26px,5vw,38px);margin:24px 0 14px}
+section,article{padding:22px;background:white;border-radius:20px;margin-bottom:16px;border:1px solid #dae4dc}
+button,input,select{font:inherit;border:1px solid #bfcec7;padding:9px 14px;border-radius:10px;background:white;color:inherit}
+button{cursor:pointer;font-weight:600}button.primary{background:#185844;color:white;border-color:#185844}button:disabled{opacity:.45;cursor:default}
+button:hover:enabled{box-shadow:0 0 0 3px #96cfb6}h2{margin:0;font-size:19px}.scales{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+article{background:#e2eff8;color:#164762}article+article{background:#f7ebd6;color:#694410}input{width:120px;font-size:24px;font-weight:600}
+output{display:block;min-height:36px;margin:12px 0;color:#854611}.record{border-top:1px solid #ddd;padding:12px 0}footer{font-size:14px}
+@media(max-width:660px){.scales{grid-template-columns:1fr;gap:0}main{padding:16px 10px}section,article{padding:16px}}
+</style>
+<main>
+<header><b>◉ SmartIntake</b><small>H4　／　本機模擬</small></header>
+<h1>雙秤使用者切換</h1>
+<section>
+<div class="row"><strong id="binding">讀取中…</strong><small id="version"></small></div>
+<p>選擇模擬身分可查看個人紀錄。按「切換為我」才會變更兩台秤的使用者。</p>
+<div class="row"><label>操作身分　<select id="actor"><option>U1</option><option>U2</option><option>U3</option></select></label>
+<div><button id="claim" class="primary">切換為我</button> <button id="release">釋放雙秤</button></div></div>
+<output id="notice" role="status"></output>
+</section>
+<div class="scales" id="cards"></div>
+<section><div class="row"><h2 id="title">個人紀錄</h2><button id="refresh">重新整理</button></div><div id="records"></div></section>
+<footer>只使用合成資料。量測期間無法換人，待確認紀錄會留給原使用者。停止服務後清空資料。</footer>
+</main>
+<script type="module">
+const $=id=>document.getElementById(id)
+const kinds=['water','food'], labels=['飲水秤','食物秤']
+const msg={MEASUREMENT_IN_PROGRESS:'量測中，請先完成或取消兩台秤上的量測。',VERSION_CONFLICT:'綁定已變更，請重新確認。',EVENT_STATE_CONFLICT:'事件已結束或逾時，請重新量測。',INVALID_PAYLOAD:'請檢查重量範圍。',FORBIDDEN:'沒有操作權限。'}
+let config,base,binding,busy=false
+const events={}
+for(const [i,k] of kinds.entries()){
+ $('cards').insertAdjacentHTML('beforeend',`<article><div class="row"><h2>${labels[i]}</h2><b id="${k}state"></b></div>
+ <p><label>${i?'食物淨重':'水杯減重'}　<input type="number" id="${k}g" min="${i?0.01:10}" max="${i?10000:500}" step="0.01" value="${i?180:120}"> g</label></p>
+ <div class="row"><button id="${k}start">${i?'模擬去皮並開始':'模擬拿起水杯'}</button><button id="${k}done">完成</button><button id="${k}cancel">取消</button></div></article>`)
+}
+async function api(url,data,device){
+ const user=$('actor').value
+ const headers=device?{'X-Mock-Device':device}:{'X-Mock-User':user,'X-CSRF-Token':'mock-'+user}
+ const r=await fetch(url,{headers:{...headers,'Content-Type':'application/json'},method:data?'POST':'GET',body:data?JSON.stringify(data):undefined})
+ const body=await r.json()
+ if(!r.ok)throw Error(msg[body.error?.code]||body.error?.code||'請求失敗')
+ return body
+}
+const path='/internal/sensor/events/'
+async function sync(){
+ const user=$('actor').value
+ $('records').replaceChildren()
+ $('title').textContent=user+' 的個人紀錄'
+ binding=await api(base+'/binding')
+ const name=binding.active_user?.display_name||'未綁定'
+ $('binding').textContent='雙秤共用　'+name
+ $('version').textContent='版本 '+binding.session_version+(binding.measurement_in_progress?' · 量測中':' · 閒置')
+ for(const k of kinds){
+  const key='h4-'+k
+  const id=sessionStorage.getItem(key)
+  if(id){
+   try{
+    const e=await api(path+id,null,config[k])
+    if(e.state!=='collecting'){
+     if(e.state==='expired')$('notice').textContent='量測逾時，請重新開始。'
+     sessionStorage.removeItem(key)
+    }
+   }catch(err){if(err.message==='NOT_FOUND')sessionStorage.removeItem(key);else throw err}
+  }
+  events[k]=sessionStorage.getItem(key)
+  $(k+'state').textContent=name+(events[k]?' · 量測中':'')
+ }
+ const rows=await api(base+'/records')
+ if(!rows.length)$('records').textContent='尚無量測紀錄'
+ for(const row of rows.reverse()){
+  const div=document.createElement('div')
+  div.className='row record'
+  div.textContent=(row.device_id===config.water?'飲水秤':'食物秤')+' · '+row.net_g+' g · '+({confirmed:'已確認',pending:'待確認',rejected:'已拒絕'})[row.status]
+  if(row.status==='pending')for(const action of ['confirm','reject']){
+   const btn=document.createElement('button')
+   btn.textContent=action==='confirm'?'確認':'拒絕'
+   btn.onclick=()=>run(()=>api(base+'/records/'+row.record_id,{action}))
+   div.append(btn)
+  }
+  $('records').append(div)
+ }
+}
+async function run(fn){
+ if(busy)return
+ busy=true
+ document.querySelectorAll('button,select').forEach(el=>el.disabled=true)
+ $('notice').textContent=''
+ try{
+  if(!config){config=await api('/demo/config');base='/app/api/stations/'+config.station}
+  if(fn){await fn();$('notice').textContent='操作完成'}
+ }catch(err){$('notice').textContent=err.message}
+ try{await sync()}catch{binding=null;$('binding').textContent='連線中斷，狀態未知';$('notice').textContent='請重新整理確認結果。'}
+ const mine=binding?.active_user?.is_self
+ document.querySelectorAll('button,select').forEach(el=>el.disabled=!binding)
+ $('refresh').disabled=false
+ $('claim').disabled=!binding||!!mine
+ $('release').disabled=!mine
+ for(const k of kinds){
+  $(k+'start').disabled=!mine||!!events[k]
+  $(k+'done').disabled=$(k+'cancel').disabled=!mine||!events[k]
+ }
+ busy=false
+}
+$('actor').onchange=$('refresh').onclick=()=>run()
+for(const op of ['switch','release']){
+ $(op==='switch'?'claim':'release').onclick=()=>{
+  const version=binding.session_version,at=Date.now()
+  if(!confirm(op==='switch'?'將兩台秤切換為 '+$('actor').value+'？':'釋放兩台秤？'))return
+  run(()=>{
+   if(Date.now()-at>=60000)throw Error('確認已逾時，請重新操作。')
+   return api(base+'/'+op,{expected_version:version,request_id:crypto.randomUUID()})
+  })
+ }
+}
+for(const k of kinds){
+ $(k+'start').onclick=()=>run(async()=>{
+  const id=crypto.randomUUID()
+  sessionStorage.setItem('h4-'+k,id)
+  await api(path+'start',{device_id:config[k],event_id:id,event_type:k==='water'?'drink_candidate':'food_weight',expected_version:binding.session_version,expected_session_id:binding.session_id,observed_at:new Date().toISOString()},config[k])
+ })
+ $(k+'done').onclick=()=>run(()=>api(path+events[k]+'/complete',{measurement:{net_g:$(k+'g').valueAsNumber},observed_at:new Date().toISOString()},config[k]))
+ $(k+'cancel').onclick=()=>run(()=>api(path+events[k]+'/cancel',{reason:'user_cancelled'},config[k]))
+}
+run()
+</script></html>

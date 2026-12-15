@@ -234,3 +234,49 @@ def test_quarantine_replay_and_device_scope(lab):
     assert lab.switch("U2", 1).status_code == 200
     assert lab.finish(data).status_code == 409
     assert lab.web("U2", "/records").json() == []
+
+
+def test_device_retries_and_same_scale_busy(lab):
+    lab.switch("U1", 0)
+    event = lab.payload(FOOD)
+    assert lab.start(event).status_code == 201
+    assert lab.start(lab.payload(FOOD)).json()["error"]["code"] == "MEASUREMENT_IN_PROGRESS"
+    assert lab.start(dict(event, expected_version=0)).status_code == 409
+    assert lab.switch("U1", 1).json()["outcome"] == "unchanged"
+    assert lab.switch("U1", 1, path="/release").status_code == 409
+    assert lab.finish(event, None).status_code == 200
+    assert lab.finish(event).status_code == 409
+
+
+def test_csrf_and_request_identity(lab):
+    rid = str(uuid4())
+    for origin, token in [("https://example.invalid", "mock-U1"),
+                          ("http://127.0.0.1:18084", "mock-U2")]:
+        response = lab.c.post(BASE + "/switch", headers={
+            "Origin": origin, "X-Mock-User": "U1", "X-CSRF-Token": token
+        }, json={"expected_version": 0, "request_id": rid})
+        assert response.status_code == 403
+    assert lab.switch("U1", 0, rid).status_code == 200
+    assert lab.switch("U1", 0, rid, "/release").status_code == 409
+    assert lab.binding(WATER)["session_version"] == 1
+
+
+def test_lost_start_recovered_by_get(lab):
+    lab.switch("U1", 0)
+    event = lab.payload(WATER)
+    lab.start(event)
+    url = EVENTS + "/" + event["event_id"]
+    headers = {"X-Mock-Device": WATER}
+    assert lab.c.get(url, headers=headers).json()["state"] == "collecting"
+    lab.seconds = 120
+    assert lab.c.get(url, headers=headers).json()["state"] == "expired"
+    assert lab.switch("U2", 1).status_code == 200
+    assert lab.start(event).json()["state"] == "expired"
+    assert lab.finish(event).status_code == 409
+
+
+def test_parallel_same_request(lab):
+    rid = str(uuid4())
+    results = race(*(lambda: lab.switch("U1", 0, rid) for _ in range(4)))
+    assert all(r.status_code == 200 and r.json() == results[0].json() for r in results)
+    assert len(lab.app.state.data["history"]) == 1

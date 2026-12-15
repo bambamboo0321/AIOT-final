@@ -59,7 +59,7 @@ def error(status, code, rid=None):
                                         retryable=status == 503), request_id=rid), status)
 
 
-def create_app(clock=lambda: datetime.now(timezone.utc)):
+def create_app(clock=lambda: datetime.now(timezone.utc), *, origin="http://127.0.0.1:18084"):
     api = FastAPI(title="H4 local mock")
     lock = Lock()
     state = dict(version=0, owner=None, session=None, requests={}, events={},
@@ -96,7 +96,7 @@ def create_app(clock=lambda: datetime.now(timezone.utc)):
         if station_id != STATION:
             return error(404, "NOT_FOUND")
         if request.method == "POST" and (
-            request.headers.get("origin") != "http://127.0.0.1:18084"
+            request.headers.get("origin") != origin
             or request.headers.get("x-csrf-token") != "mock-" + actor
         ):
             return error(403, "FORBIDDEN")
