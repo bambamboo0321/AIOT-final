@@ -48,7 +48,7 @@ export default function Profile({ user, onAuthLost, onLogout }) {
       setStatus("saved");
     } catch (err) {
       if (err instanceof AuthError) return onAuthLost();
-      setStatus("儲存失敗，請確認身高 50～250 cm、體重 20～300 kg");
+      setStatus(`儲存失敗：${err.message}`);
     }
   }
 

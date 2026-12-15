@@ -16,6 +16,7 @@ async function request(path, options = {}) {
     try {
       const data = await res.json();
       if (typeof data.detail === "string") detail = data.detail;
+      else if (Array.isArray(data.detail)) detail = data.detail.map((d) => `${d.loc?.at(-1)}: ${d.msg}`).join("; ");
     } catch {
       /* ignore */
     }
