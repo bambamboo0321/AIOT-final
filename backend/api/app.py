@@ -306,6 +306,28 @@ def get_current_water_goal(user_id, today):
     return goals[0]["water_goal_ml"] if goals else 1500
 
 
+def water_goal_info(user_id, today):
+    """Goal for the Agent: value, and whether the user set it or it is the default."""
+    goals = db_request(
+        "GET",
+        "daily_goals",
+        {
+            "select": "water_goal_ml,goal_date",
+            "user_id": f"eq.{user_id}",
+            "goal_date": f"lte.{today.isoformat()}",
+            "order": "goal_date.desc",
+            "limit": "1",
+        },
+    )
+    if goals:
+        return {
+            "water_goal_ml": goals[0]["water_goal_ml"],
+            "set_by_user": True,
+            "since": goals[0]["goal_date"],
+        }
+    return {"water_goal_ml": 1500, "set_by_user": False, "since": None}
+
+
 @app.post(
     "/internal/discord/water/add",
     dependencies=[Depends(verify_internal_key)],
@@ -841,6 +863,8 @@ def discord_water_statistics(data: DiscordUserInput):
             for source, item in sources.items()
         },
         "daily": days,
+        # Personal goal for "did I drink enough" questions (Web App 2026-12-15).
+        "goal": water_goal_info(user_id, today),
     }
 
 
