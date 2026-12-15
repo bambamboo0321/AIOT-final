@@ -1,0 +1,84 @@
+<!doctype html>
+<!-- SmartIntake Web App 設計稿：今日總覽（390×844）。由 canvas 草稿匯出的版面參考，數字為範例資料；sc-if／sc-for 為原工具的條件標籤。 -->
+<html lang="zh-Hant"><head><meta charset="utf-8"><title>今日總覽</title>
+<style>
+body{margin:0;font-family:'Inter','Noto Sans TC',system-ui,sans-serif}
+a{color:#1D4ED8;text-decoration:none}a:hover{color:#1E3A8A}
+button{font-family:inherit}
+</style>
+</head><body>
+<div style="width:390px;height:844px;box-sizing:border-box;background:#F4F6F5;color:#16211D;display:flex;flex-direction:column;position:relative">
+  <div style="flex:1;overflow:hidden;padding:24px 20px 0;display:flex;flex-direction:column;gap:16px">
+    <div style="display:flex;justify-content:space-between;align-items:flex-end">
+      <div>
+        <div style="font-size:13px;color:#56635E">12 月 14 日 星期一</div>
+        <h1 style="margin:4px 0 0;font-size:26px;font-weight:700">今日</h1>
+      </div>
+      <span style="font-size:11px;color:#56635E;background:#E3E8E6;padding:4px 8px;border-radius:999px">範例資料</span>
+    </div>
+
+    <section style="background:#FFFFFF;border-radius:20px;padding:20px;display:flex;flex-direction:column;gap:16px">
+      <div style="display:flex;align-items:center;gap:20px">
+        <svg width="112" height="112" sc-camel-view-box="0 0 112 112" role="img" aria-label="飲水進度 62%">
+          <circle cx="56" cy="56" r="46" fill="none" stroke="#DCE7F7" stroke-width="12"></circle>
+          <circle cx="56" cy="56" r="46" fill="none" stroke="{{accent}}" stroke-width="12" stroke-linecap="round" stroke-dasharray="179 289" transform="rotate(-90 56 56)"></circle>
+          <text x="56" y="62" text-anchor="middle" font-size="20" font-weight="700" fill="#16211D">62%</text>
+        </svg>
+        <div style="display:flex;flex-direction:column;gap:4px">
+          <div style="font-size:13px;color:#56635E">今日飲水</div>
+          <div style="font-size:30px;font-weight:700;line-height:1.1">1,234 <span style="font-size:15px;font-weight:500;color:#56635E">ml</span></div>
+          <div style="font-size:13px;color:#56635E">目標 2,000 ml・還差 766 ml</div>
+        </div>
+      </div>
+      <div style="background:#FFF7ED;border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:10px">
+        <div style="font-size:13px;color:#7C2D12;font-weight:500">杯墊偵測到 −180 ml（13:42），這次有喝水嗎？</div>
+        <div style="display:flex;gap:8px">
+          <button style="flex:1;height:44px;border:0;border-radius:10px;background:#16211D;color:#FFFFFF;font-size:14px;font-weight:500">有，記錄 180 ml</button>
+          <button style="flex:1;height:44px;border:1px solid #D6DDDA;border-radius:10px;background:#FFFFFF;color:#16211D;font-size:14px">不是喝水</button>
+        </div>
+      </div>
+    </section>
+
+    <section style="background:#FFFFFF;border-radius:20px;padding:20px;display:flex;flex-direction:column;gap:14px">
+      <div style="display:flex;justify-content:space-between;align-items:baseline">
+        <h2 style="margin:0;font-size:16px;font-weight:700">今日飲食</h2>
+        <a href="Food.dc.html" style="font-size:14px;font-weight:500;padding:10px 0">＋ 新增</a>
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px">
+        <div><div style="font-size:12px;color:#56635E">熱量</div><div style="font-size:17px;font-weight:700">980</div><div style="font-size:11px;color:#56635E">kcal</div></div>
+        <div><div style="font-size:12px;color:#56635E">蛋白質</div><div style="font-size:17px;font-weight:700">52</div><div style="font-size:11px;color:#56635E">g</div></div>
+        <div><div style="font-size:12px;color:#56635E">碳水</div><div style="font-size:17px;font-weight:700">118</div><div style="font-size:11px;color:#56635E">g</div></div>
+        <div><div style="font-size:12px;color:#56635E">脂肪</div><div style="font-size:17px;font-weight:700">31</div><div style="font-size:11px;color:#56635E">g</div></div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:10px;border-top:1px solid #E7ECEA;padding-top:12px">
+        <div style="display:flex;justify-content:space-between;font-size:14px"><span>午餐・雞腿便當</span><span style="color:#56635E">秤重 412 g</span></div>
+        <div style="display:flex;justify-content:space-between;font-size:14px"><span>早餐・鮪魚蛋餅</span><span style="color:#B45309">拍照估算</span></div>
+      </div>
+    </section>
+
+    <a href="#" style="background:#E8EFFC;border-radius:14px;padding:14px 16px;display:flex;align-items:center;gap:10px;color:#1E3A8A;font-size:14px">
+      <svg width="20" height="20" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
+      問 AI：「我今天喝夠了嗎？」
+    </a>
+  </div>
+
+  <nav style="height:72px;background:#FFFFFF;border-top:1px solid #E1E6E4;display:grid;grid-template-columns:repeat(3,minmax(0,1fr))">
+    <a href="Main.dc.html" style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;color:#16211D;font-size:12px;font-weight:700">
+      <svg width="22" height="22" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.7s-6 6.6-6 11a6 6 0 0 0 12 0c0-4.4-6-11-6-11z"></path></svg>今日</a>
+    <a href="Food.dc.html" style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;color:#56635E;font-size:12px">
+      <svg width="22" height="22" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11h16a8 8 0 0 1-16 0z"></path><path d="M8 7c0-1.5 1-2 1-3M12 7c0-1.5 1-2 1-3M16 7c0-1.5 1-2 1-3"></path></svg>飲食</a>
+    <a href="Profile.dc.html" style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;color:#56635E;font-size:12px">
+      <svg width="22" height="22" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"></circle><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"></path></svg>我的</a>
+  </nav>
+</div>
+
+<script type="text/x-dc" data-dc-script="" data-props="{&quot;accent&quot;:{&quot;editor&quot;:&quot;color&quot;,&quot;default&quot;:&quot;#2563EB&quot;,&quot;options&quot;:[&quot;#2563EB&quot;,&quot;#0F766E&quot;,&quot;#7C3AED&quot;]},&quot;$preview&quot;:{&quot;width&quot;:390,&quot;height&quot;:844}}">
+class Component extends DCLogic {
+  renderVals() {
+    return { accent: this.props.accent ?? '#2563EB' };
+  }
+}
+</script>
+
+
+</body></html>
