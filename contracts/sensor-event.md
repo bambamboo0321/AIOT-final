@@ -40,4 +40,6 @@ Raspberry Pi Sensor Worker 偵測物理事件，FastAPI 驗證裝置、時間戳
 
 ## Next Action
 
+H4 的事件開始快照、共用 session/version、重送與逾時處理詳見 [H4 Session 草案](h4-session.md)。該草案尚待 `pi`、`pi-an` review，並未部署。
+
 A/B 共同確認 JSON Schema、事件狀態列舉、HTTP 錯誤碼、Session 鎖定時點及對應自動測試，再開始真實 API 實作。

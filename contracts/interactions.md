@@ -20,6 +20,8 @@
 
 ## User Switching
 
+詳細提案見 [H4 Session 草案](h4-session.md)，包括登入 session 與量測 session 的區別、切換為自己、量測中阻擋切換、既有紀錄保留原主人；尚待對接方 review。
+
 - 切換需在後端以原子方式更新共用 session/version；兩台秤不得出現不同 active user。
 - 事件以開始時的 session/version 固定歸屬；切換期間事件依規則阻擋或標記待處理。
 - 同時切換／並發命令、重試、斷線都需測試（E3）。
