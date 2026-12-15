@@ -1,0 +1,26 @@
+services:
+  discord-receiver:
+    build: .
+    container_name: smartintake-discord
+    restart: unless-stopped
+
+    env_file:
+      - /home/pi/smartintake/secrets/n3-webhook.env
+      - /home/pi/smartintake/secrets/api.env
+    environment:
+      DISCORD_PUBLIC_KEY: "c0566368e9239385eb9fc66c8e03f173f911a3df9c081c9b4178c4c90ca9f9c9"
+
+    networks:
+      - smartintake-hook-net
+
+    security_opt:
+      - no-new-privileges:true
+
+    read_only: true
+
+    tmpfs:
+      - /tmp
+
+networks:
+  smartintake-hook-net:
+    external: true

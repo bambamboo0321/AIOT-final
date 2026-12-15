@@ -1,0 +1,49 @@
+# SmartIntake API（`smartintake-api`）
+
+> 來源：Raspberry Pi `~/smartintake/api`，2026-12-14 同步。
+> 已確認磁碟上的程式與執行中的容器內容一致（`diff -rq`）。這次只搬進 repo，**沒有修改任何行為**。
+
+## 部署（Pi 現況）
+
+| 項目 | 值 |
+|---|---|
+| 容器 | `smartintake-api`（compose service `smartintake-api`） |
+| Port | `127.0.0.1:18081 → 8000`（只綁本機；Docker 網路 `smartintake-hook-net` 內為 `smartintake-api:8000`） |
+| 啟動 | `uvicorn app:app --host 0.0.0.0 --port 8000` |
+| 安全設定 | `read_only`、`no-new-privileges`、`tmpfs /tmp`、非 root（uid 10001） |
+| Secrets | `env_file`：`secrets/supabase.env`、`api.env`、`sensor.env`（Pi 上，不進 repo） |
+
+`compose.yaml` 中的 `/home/pi/smartintake/secrets/*.env` 是 Pi 上的實際路徑。repo 中的 `compose.yaml` 是部署紀錄；**不要從 repo 直接部署到 Pi 而覆蓋現行容器**，先備份再變更。
+
+## 環境變數（名稱見 `.env.example`）
+
+| 變數 | 用途 |
+|---|---|
+| `SUPABASE_URL` | Supabase 專案 URL |
+| `SUPABASE_SECRET_KEY` | Supabase 伺服器端金鑰（只存在 Pi secrets） |
+| `SMARTINTAKE_API_KEY` | 內部 API 驗證（`verify_internal_key`），Discord Receiver 與 n8n 使用 |
+| `SMARTINTAKE_SENSOR_KEY` | Sensor Worker 上傳事件驗證（`verify_sensor_key`） |
+
+## Endpoints（依 `app.py`）
+
+| Method | Path | 驗證 | 說明 |
+|---|---|---|---|
+| GET | `/health` | 無 | 健康檢查 |
+| GET | `/internal/db-check` | Internal Key | 資料庫連線檢查 |
+| POST | `/internal/test-user/setup` | Internal Key | 建立測試使用者（`TEST_DISCORD_ID`，早期 N4） |
+| POST | `/internal/water-records` | Internal Key | 建立飲水紀錄（早期 N4，使用測試使用者） |
+| PATCH | `/internal/water-records/{id}/confirm` | Internal Key | 確認飲水紀錄（早期 N4） |
+| GET | `/internal/water/today` | Internal Key | 今日飲水（早期 N4，使用測試使用者） |
+| POST | `/internal/discord/water/add` | Internal Key | Discord 手動新增飲水（會自動建立使用者） |
+| POST | `/internal/discord/water/today` | Internal Key | Discord 查詢今日飲水（會自動建立使用者） |
+| POST | `/internal/sensor/water-event` | Sensor Key | Sensor Worker 上傳飲水事件 |
+| POST | `/internal/discord/water/pending` | Internal Key | 待確認的飲水事件 |
+| POST | `/internal/discord/water/resolve` | Internal Key | 確認／拒絕飲水事件 |
+| POST | `/internal/sensor/water-event-for-discord` | Sensor Key | 感測事件進入 Discord 確認流程 |
+| POST | `/internal/discord/water/statistics` | Internal Key | 30 天內 confirmed 紀錄統計（P1-6 Agent Tool） |
+
+
+## 已知事項
+
+- 早期 N4 路由使用寫死的 `TEST_DISCORD_ID`，Agent 沒有呼叫。
+- Web App 的 `/app/*` 路由將在 `feat/web-app` 新增，見 `docs/plans/web-app.md`。

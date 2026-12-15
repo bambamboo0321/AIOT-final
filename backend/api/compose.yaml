@@ -1,0 +1,28 @@
+services:
+  smartintake-api:
+    build: .
+    container_name: smartintake-api
+    restart: unless-stopped
+
+    env_file:
+      - /home/pi/smartintake/secrets/supabase.env
+      - /home/pi/smartintake/secrets/api.env
+      - /home/pi/smartintake/secrets/sensor.env
+
+    ports:
+      - "127.0.0.1:18081:8000"
+
+    networks:
+      - smartintake-hook-net
+
+    security_opt:
+      - no-new-privileges:true
+
+    read_only: true
+
+    tmpfs:
+      - /tmp
+
+networks:
+  smartintake-hook-net:
+    external: true

@@ -1,0 +1,4 @@
+services:
+  discord-receiver:
+    env_file:
+      - /home/pi/smartintake/secrets/agent-webhook.env
