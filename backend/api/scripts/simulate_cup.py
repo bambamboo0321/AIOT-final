@@ -9,9 +9,12 @@
   .venv/bin/python scripts/simulate_cup.py            # 列出情境
   .venv/bin/python scripts/simulate_cup.py drink      # 執行一個情境
   .venv/bin/python scripts/simulate_cup.py all        # 依序執行全部情境
-  .venv/bin/python scripts/simulate_cup.py cleanup    # 刪除本腳本建立的紀錄
+  .venv/bin/python scripts/simulate_cup.py cleanup    # 把還沒處理的模擬事件標成 rejected
 
-建立的事件 ID 會記在 scripts/.simulated_events（已被 git 忽略），cleanup 只刪這些。
+建立的事件 ID 會永久記在 scripts/.simulated_events（已被 git 忽略）。
+後端金鑰沒有 DELETE 權限（刻意不開），所以不刪除紀錄；cleanup 只把仍為 pending 的
+模擬事件改成 rejected（不計入飲水量）。整理 E1／E2 實驗資料時，請用這個檔案的
+sensor_event_id 排除模擬事件。
 """
 import json
 import os
@@ -113,18 +116,22 @@ def run(name):
 
 def cleanup():
     if not LOG.exists():
-        print("沒有模擬紀錄需要刪除")
+        print("沒有模擬紀錄")
         return
     ids = [x for x in LOG.read_text().split() if x]
     for i in range(0, len(ids), 50):
         chunk = ",".join(ids[i:i + 50])
-        status, _ = supabase(
-            "DELETE", "water_records",
-            {"sensor_event_id": f"in.({chunk})", "source": "eq.sensor"},
-            prefer="return=minimal",
-        )
-        print(f"刪除 {len(ids[i:i + 50])} 筆：HTTP {status}")
-    LOG.unlink()
+        url = (f"{ENV['SUPABASE_URL'].rstrip('/')}/rest/v1/water_records?"
+               + urllib.parse.urlencode({
+                   "sensor_event_id": f"in.({chunk})",
+                   "source": "eq.sensor",
+                   "status": "eq.pending",
+               }))
+        status, _ = http("PATCH", url, {
+            "apikey": ENV["SUPABASE_SECRET_KEY"], "Prefer": "return=minimal",
+        }, {"status": "rejected"})
+        print(f"將 pending 的模擬事件標為 rejected：HTTP {status}")
+    print(f"模擬事件 ID 保留在 {LOG.name}（共 {len(ids)} 筆），整理實驗資料時用來排除。")
 
 
 def main():
@@ -135,7 +142,7 @@ def main():
         print("情境：")
         for k, (desc, _, _, expect) in SCENARIOS.items():
             print(f"  {k:9} {desc}（{expect}）")
-        print("  all       依序執行全部\n  cleanup   刪除本腳本建立的紀錄")
+        print("  all       依序執行全部\n  cleanup   把未處理的模擬事件標成 rejected")
         return
     user = bound_user()
     if not user:
