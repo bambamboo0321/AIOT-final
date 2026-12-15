@@ -172,7 +172,11 @@ def create_router(get_or_create_discord_user):
             return failed
 
         display_name = (user.get("global_name") or user.get("username") or "user")[:100]
-        app_user_id = get_or_create_discord_user(discord_id, display_name)
+        try:
+            app_user_id = get_or_create_discord_user(discord_id, display_name)
+        except HTTPException as exc:
+            print(f"Web App login: user lookup failed ({exc.status_code})", flush=True)
+            return failed
 
         session = sign_session({
             "uid": str(app_user_id),
