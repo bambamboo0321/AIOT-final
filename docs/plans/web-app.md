@@ -62,8 +62,13 @@ Sensor Worker（host，systemd）
 |---|---|
 | 1. 同步 Pi 程式 | ✅ PR #3（2026-12-15） |
 | 2. Discord OAuth 登入 | ✅ Mac 本機實測登入成功（2026-12-15 10:42，`feat/web-app`） |
-| 4. 問 AI（FastAPI → P1-6） | 🟡 程式完成（假 n8n 測試通過），待 Mac 連 Pi n8n 實測 |
+| 4. 問 AI（FastAPI → P1-6） | ✅ Mac 連 Pi n8n 實測回答正確（2026-12-15 17:02）。已知：Agent 不知道個人目標（statistics 未回傳），部署時一併修正 |
 | 3. 三分頁介面＋今日飲水＋杯墊確認＋個人資料／飲水目標 | ✅ Mac 本機以真實資料實測通過（2026-12-15 11:54；模擬杯墊事件、目標儲存；service_role 權限見 `database/migrations/20261215_webapp_profile_grants.sql`） |
+
+### 部署時一併處理
+
+- `statistics` 回傳 `water_goal_ml` 與目標來源，讓 Agent 依個人目標回答；部署後重跑 P1-7 相關題目（A02 等）確認沒有退步。
+- `/internal/discord/water/today` 的目標規則（最近一次設定）隨新版 api 生效。
 
 ## 6. 待確認
 
