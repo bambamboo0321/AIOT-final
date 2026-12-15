@@ -69,3 +69,50 @@ Mock 暫用 measurement.net_g 表示水秤減重（10–500 g）或食物淨重�
 - records.csv 從三人各自的讀取結果核對事件起始人、裝置、版本、session、淨重與唯一性。錯歸及重複率以實際紀錄數為分母，遺漏另計。只檢查成功完成後的 pending 紀錄，未模擬真人確認。
 - summary.csv 的 switch_pct 為實際換人次數除以全部切換請求，含預期被拒的請求。unexpected 涵蓋回應或綁定不符，紀錄異常另列。e3.png 呈現操作、切換、紀錄與耗時。
 - 斷線與延遲以推進虛擬時鐘模擬。遺失回應由測試端保留原回應作核對，再以同一事件與內容重送。latency_ms 用單調時鐘量測每次 TestClient 呼叫，包含框架開銷，不含虛擬時間及核對。P50、P95 採最近秩。結果無法推論實體秤、網路或 Supabase 的效能。
+
+## Discord 離線切換與 PostgreSQL 多連線實驗
+
+在專案根目錄執行。沿用上面的 Python 3.12、FastAPI、httpx、pytest 環境。另安裝以下依賴，無須 Docker 或 sudo。
+
+```sh
+.venv/bin/python -m pip install -r integrations/discord/receiver/requirements.txt --only-binary=:all: pgserver==0.1.4 'psycopg[binary]==3.3.10'
+.venv/bin/python -m experiments.h4_mock.discord_sim
+```
+
+以終端機模擬 Discord 的發話者和按鈕。依序逐行輸入以下操作。
+
+```text
+U1 /scale-status
+U1 /switch-user
+U1 confirm
+U2 /switch-user
+U3 /switch-user
+U3 confirm
+U2 confirm
+U1 /scale-status
+exit
+```
+
+U1 先取得 v1。U2 和 U3 都看到 v1，U3 先確認後成為 v2 的使用者。U2 的舊按鈕應回 VERSION_CONFLICT，最後 U1 查到雙秤共用 U3。confirm 預設使用該人最新按鈕，也能在後面貼上特定按鈕 ID。按鈕有效期 60 秒，跨身分拒絕，重送已處理的按鈕會顯示原結果及目前狀態。量測中被拒後需重新發起操作。
+
+每次開啟會產生臨時 Ed25519 金鑰，在記憶體驗證合成 interaction 的時間戳和原始內容。U1 至 U3 是合成身分，程式不使用 Discord Token，不註冊正式指令。CLI 使用獨立的記憶體服務，與瀏覽器展示、下列 PostgreSQL 實驗各自隔離。忙碌測試透過同一 TestClient 模擬水秤。
+
+### 重跑測試
+
+```sh
+.venv/bin/python -m pytest -q experiments/h4_mock/test_service.py experiments/h4_mock/test_discord_sim.py
+.venv/bin/python -m pytest -sv experiments/h4_mock/test_postgres.py
+```
+
+PostgreSQL 測試使用 pgserver 內附的原生執行檔，以一般帳號在 /tmp 新建臨時叢集，僅啟用私有 Unix socket。載入 draft.sql 與 check.sql，完成後停止程序並移除暫存目錄。需要允許本機共享記憶體。未安裝 pgserver 或 psycopg 時資料庫測試會跳過，請確認輸出為 7 passed。
+
+每個案例由連線 A 持有場域列鎖，連線 B 發出競爭請求，連線 C 透過 pg_blocking_pids 驗證 B 被 A 阻擋，再讓 A 提交或回滾。若未看到阻擋，測試失敗。水秤與食物秤的 start 使用測試專用交易，尚未實作正式 start RPC。
+
+| 2026-12-15 本機結果 | 通過 | 主要觀察 |
+|---|---:|---|
+| 既有 H4 Mock | 22 | 原有測試維持通過 |
+| Discord 合成互動 | 4 | 三人切換、身分與簽章、過期和重送、量測忙碌與紀錄隔離 |
+| PostgreSQL 16.2 切換競爭 | 3 | 不同人同版本僅一人成功、同請求只切一次、前一交易回滾後下一人成功 |
+| PostgreSQL 開始量測與切換 | 4 | 兩種秤各測兩種順序。先量測則拒絕切換，先切換則拒絕舊版本量測 |
+
+本次 PostgreSQL 後端 PID 分別為 96073、96074、96075，重跑會不同。以上只驗證本機資料庫鎖定與離線互動，尚未進行正式 Discord 到資料庫的端到端驗證。
