@@ -54,3 +54,18 @@ Mock 暫用 measurement.net_g 表示水秤減重（10–500 g）或食物淨重�
 僅在全新拋棄式資料庫依序執行 draft.sql、check.sql。前者建立獨立 h4_demo schema，後者測試完回滾合成資料。重建時使用新的空資料庫。這兩份 SQL 不由展示程式載入。
 
 以 PGlite 驗證首次綁定、過期版本、忙碌、事件逾時、換人後重送、歷史歸屬及釋放。用唯一的未結束 session 推導目前使用者，切換函式先鎖 station。函式回傳精簡結果，後續需由 API 對應 HTTP 狀態。尚未包含事件寫入 RPC、正式身分與權限、紀錄表整合、跨連線鎖驗證或正式 migration。不可直接套用至正式 Supabase。
+
+## E3 三人雙秤隨機實驗
+
+從 repo 根目錄執行。沿用前述 API 與測試依賴，另需 matplotlib（本次 3.11.2，圖表使用 macOS PingFang）。
+
+```sh
+.venv/bin/python -m experiments.h4_mock.e3 --seed 20261215 --out /private/tmp/h4-e3-repeat
+```
+
+預設寫入 e3_results，同目錄重跑會覆寫。固定種子可復現操作序列，服務生成的 UUID 與實測耗時會變動。每輪重新建立 TestClient 及記憶體服務，從未綁定開始，20 輪各 50 次。選擇不同於目前綁定的使用者嘗試切換，已綁定時每步約 30% 選切換，其餘隨機選秤依狀態開始或結束，遺失回應的下一步優先重送。輪末仍在量測的事件不計入已完成紀錄。
+
+- operations.csv 每列一個寫入請求。actor 是切換申請者或量測起始人，expected_owner / actual_owner 是操作後場域綁定。雙秤查詢及輪末查帳不計次。dual_busy 是該步後兩秤皆在量測，請求依序執行。
+- records.csv 從三人各自的讀取結果核對事件起始人、裝置、版本、session、淨重與唯一性。錯歸及重複率以實際紀錄數為分母，遺漏另計。只檢查成功完成後的 pending 紀錄，未模擬真人確認。
+- summary.csv 的 switch_pct 為實際換人次數除以全部切換請求，含預期被拒的請求。unexpected 涵蓋回應或綁定不符，紀錄異常另列。e3.png 呈現操作、切換、紀錄與耗時。
+- 斷線與延遲以推進虛擬時鐘模擬。遺失回應由測試端保留原回應作核對，再以同一事件與內容重送。latency_ms 用單調時鐘量測每次 TestClient 呼叫，包含框架開銷，不含虛擬時間及核對。P50、P95 採最近秩。結果無法推論實體秤、網路或 Supabase 的效能。
