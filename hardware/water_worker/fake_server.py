@@ -96,7 +96,7 @@ class FakeServer:
         diff = e.before_g - after_g
         if diff < MIN_RECORD_G:
             return None   # refill, noise or nothing drunk
-        amount = round(diff, 2)
+        amount = round(diff, 2)  # rounding is for display only, after the raw check
         r = Record(e.owner, e.event_id, amount)
         self.records.append(r)
         return r

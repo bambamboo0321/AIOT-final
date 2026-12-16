@@ -95,6 +95,13 @@ class TestNormal(unittest.TestCase):
         rig.drink(900, 300)   # 600: no upper cap
         self.assertEqual(rig.records(), [("U1", 10.0), ("U1", 600.0)])
 
+    def test_threshold_uses_raw_difference_not_rounded(self):
+        rig = Rig()
+        rig.switch("U1")
+        rig.drink(400.0, 390.001)   # 9.999 g raw (would round to 10.00): no record
+        rig.drink(390.001, 380.001) # 10.000 g raw: record
+        self.assertEqual(rig.records(), [("U1", 10.0)])
+
     def test_unstable_readings_reset_counters(self):
         rig = Rig()
         rig.switch("U1")
