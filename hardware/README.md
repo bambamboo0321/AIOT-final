@@ -7,7 +7,7 @@ Raspberry Pi 4、兩組 Load Cell + HX711、校正、穩定重量偵測、飲水
 - 原始重量資料／真實身分資料不得直接提交至 Git。
 - 實作前先建立測試方式與 E1/E2 Ground Truth。
 
-**狀態（2026-12-14）**：H3 食物秤（硬體 B）的讀取、穩定判定、Tare 與淨重流程已實作，並有模擬測試。尚未實作：API 傳送、食物品項與營養（屬後端）、飲水 FSM（H2）、雙秤整合（H4）。
+**狀態（2026-12-16）**：H3 食物秤（硬體 B）的讀取、穩定判定、Tare 與淨重流程已實作，並有模擬測試。即時重量推送（`live.py`、`food_scale_live.py`）已完成，尚未常駐部署。食物紀錄、營養計算屬後端（[`contracts/food.md`](../contracts/food.md)）。
 
 ## 結構
 
@@ -19,9 +19,11 @@ hardware/
 │   ├── filters.py        中位數 + MAD 去除異常值，保留被剔除的樣本
 │   ├── scale.py          穩定判定、等待穩定重量
 │   ├── food_scale.py     食物秤流程：Tare → 放食物 → 穩定淨重
+│   ├── live.py           即時重量推送：EMPTY／SETTLING／LOADED、查 H4 綁定版本、POST /internal/scales/live
 │   ├── gpio_guard.py     執行前以 gpioinfo 確認腳位未被佔用
 │   └── simulated.py      模擬 HX711（測試與無硬體時使用）
 ├── scripts/food_scale_cli.py   互動式食物秤
+├── scripts/food_scale_live.py  即時重量推送給 FastAPI（Web App 秤卡片）
 ├── config/food_scale.example.json
 └── tests/                      unittest，不需要硬體
 ```
@@ -52,6 +54,38 @@ python3 hardware/scripts/food_scale_cli.py \
 - 程式啟動時會先執行 `gpioinfo`；GPIO 17／27 若已被佔用會直接停止，不會重試。
 - 校正檔記錄的腳位與 `--dt`／`--sck` 不符時會拒絕執行。
 - 測完按 Ctrl+C 或輸入 `q` 結束，GPIO 會釋放。不要讓它常駐執行。
+
+## 即時重量推送（給 Web App）
+
+格式見 [`contracts/scale-live.md`](../contracts/scale-live.md) 與 [`contracts/food.md`](../contracts/food.md) 第 2 節。只負責顯示：程式不判斷吃前／吃後，也不建立紀錄；使用者在 App 按「記錄」時，由後端取當下的穩定讀值。
+
+- 每約 0.5 秒讀一次（5 個樣本取中位數）；最近 3 次讀值一致才算穩定，穩定後送濾波後的毛重，不穩定時 `weight_g` 送 `null`。
+- `state`：`EMPTY`（穩定且毛重 < `--empty-g`，預設 5 g）、`SETTLING`（不穩定）、`LOADED`（穩定且有東西）。
+- 每 5 秒查一次 `GET /internal/sensor/devices/{device_id}/binding`，把 `session_version` 當 `binding_version` 一起送；查詢失敗或未綁定送 `null`，不沿用舊版本。
+- 送出失敗就丟掉，不重送，單次最多等 1 秒，不影響讀值。值沒變時最多每 0.5 秒送一次。
+- Sensor Key 從環境變數或 `--env-file` 的 `SMARTINTAKE_SENSOR_KEY` 讀取，不會印出。
+
+```bash
+# 不需要硬體也不需要 API：印出會送的 JSON（模擬一份便當：空秤 → 612 g → 拿走 → 227 g）
+python3 hardware/scripts/food_scale_live.py --simulate --dry-run
+
+# 真秤，只印不送（Pi，GPIO 17／27）
+python3 hardware/scripts/food_scale_live.py \
+  --calibration ~/h3-hardware-b/config/food_scale_calibration.json --dry-run --readings 20
+
+# 真秤推送到 Pi 本機 API（預設 http://127.0.0.1:18081）
+python3 hardware/scripts/food_scale_live.py \
+  --calibration ~/h3-hardware-b/config/food_scale_calibration.json \
+  --env-file ~/h3-hardware-b/config/live.env
+```
+
+測試紀錄（2026-12-16）：Mac（Python 3.9）與 Pi（Python 3.13）43 個 unittest 通過；模擬模式對本機假 API 實際送出 35 筆（46 次讀值，未變化的有節流），錯誤金鑰（403）與伺服器關閉都只計入 dropped、不中斷；Pi 真秤 `--dry-run` 12 次讀值正常，空秤穩定讀到約 −6.5 g（零點偏移，見下方）。
+
+未完成／待確認：
+
+- 常駐執行（systemd 等）由 `pi` 決定，目前只手動執行測試。
+- 正式 API 的綁定查詢目前只接受 `water_scale_01`，查 `food_scale_01` 回 403，所以 `binding_version` 會是 `null`。兩台秤共用同一個綁定，可暫時加 `--binding-device-id water_scale_01`，或請 `pi-57` 開放 `food_scale_01`。
+- 空秤讀到約 −6.5 g，表示校正後零點有偏移。吃前－吃後相減不受影響，但「秤上沒東西」的判斷與畫面顯示會受影響；需要重新量零點（只更新 offset）。
 
 ## 參數（皆可設定，預設值未經硬體 B 驗證）
 

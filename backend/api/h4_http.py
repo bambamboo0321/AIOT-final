@@ -114,6 +114,7 @@ def scale_routes(run, session_secret, receiver_key, webapp_origin=None):
 
 
 WATER = "water_scale_01"
+BINDING_DEVICES = ("water_scale_01", "food_scale_01")
 
 
 class Sample(BaseModel):
@@ -148,13 +149,14 @@ def sensor_routes(execute, key):
     routes = APIRouter(prefix="/internal/sensor", dependencies=[Depends(verify)])
 
     def run(op, device=WATER, **payload):
-        if device != WATER:
+        allowed = BINDING_DEVICES if op == "binding" else (WATER,)
+        if device not in allowed:
             raise HTTPException(403, "DEVICE_DENIED")
         payload["device_id"] = device
         result = execute(op, payload)
         if "error" in result:
             code = result["error"]
-            raise HTTPException({"NOT_FOUND":404,"INVALID_SAMPLE":422}.get(code,409),code)
+            raise HTTPException({"DEVICE_DENIED":403,"NOT_FOUND":404,"INVALID_SAMPLE":422}.get(code,409),code)
         return result
 
     @routes.get("/devices/{device_id}/binding")

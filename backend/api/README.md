@@ -68,6 +68,10 @@
 
 本機開發：`cp .env.example .env` 填值後執行 `./dev.sh`。
 
+## H4 換人路由（`h4_http.py`、`h4_rpc.py`，pi-57）
+
+`H4_ENABLED=true` 且設定 `WEBAPP_ORIGIN` 時掛載（必須先套用 `database/migrations/20261216_h4_sessions.sql`）：`GET /app/api/scales/status`、`POST /app/api/scales/switch`（需 Origin）、`/internal/discord/h4/scales/*`（Internal Key）、五個 `/internal/sensor/*`（Sensor Key）。規格見 `contracts/h4-scales.md`。啟用後 `live.py` 的秤使用者改由 `h4_status` 決定。直接整合進 `app.py`，不使用 `Dockerfile.h4`／`h4_entry.py`。
+
 ## 已知事項
 
 - 早期 N4 路由使用寫死的 `TEST_DISCORD_ID`，Agent 沒有呼叫。
