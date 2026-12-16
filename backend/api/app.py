@@ -887,12 +887,39 @@ if webapp_enabled():
     app.include_router(_webapp_router)
     print("Web App routes enabled: /app/api/*", flush=True)
 
+    # H4 shared scale binding (contracts/h4-scales.md). Opt-in: only after the
+    # 20261216_h4_sessions migration has been applied (deploy/h4/README.md B2).
+    _h4_status = None
+    if os.environ.get("H4_ENABLED", "").lower() == "true":
+        from uuid import UUID as _UUID
+        from h4_rpc import create_router as create_h4_router
+        app.include_router(create_h4_router(
+            db_request,
+            session_secret=os.environ["WEBAPP_SESSION_SECRET"],
+            receiver_key=INTERNAL_KEY,
+            sensor_key=SENSOR_KEY,
+            webapp_origin=os.environ["WEBAPP_ORIGIN"],
+        ))
+
+        def _h4_status(uid, device_id):
+            result = db_request("POST", "rpc/h4_status", payload={
+                "p_uid": str(_UUID(uid)), "p_did": None, "p_device_id": device_id,
+            })
+            if not isinstance(result, dict) or result.get("error"):
+                raise ValueError("h4_status unavailable")
+            return result
+
+        print("H4 scale routes enabled: /app/api/scales/{status,switch}, /internal/sensor/*", flush=True)
+    else:
+        print("H4 scale routes disabled (H4_ENABLED not true)", flush=True)
+
     # Live scale readings (display only), contracts/scale-live.md
     from live import create_live_routers
     _live_internal, _live_public = create_live_routers(
         verify_sensor_key=verify_sensor_key,
         current_user=_webapp_router.current_user,
         db_request=db_request,
+        h4_status=_h4_status,
     )
     app.include_router(_live_internal)
     app.include_router(_live_public)

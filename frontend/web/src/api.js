@@ -48,3 +48,28 @@ export const askAI = (question) =>
   request("/ai/ask", { method: "POST", body: JSON.stringify({ question }) });
 export const getScales = () => request("/scales");
 export const SCALES_STREAM_URL = `${BASE}/scales/live`;
+
+// H4 shared scale binding (contracts/h4-scales.md). 404 = H4 not deployed yet.
+export async function getScaleStatus() {
+  const res = await fetch(`${BASE}/scales/status`, { credentials: "same-origin" });
+  if (res.status === 404) return null;
+  if (res.status === 401) throw new AuthError("Not logged in");
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw Object.assign(new Error(data.detail || `HTTP ${res.status}`), { status: res.status });
+  }
+  return res.json();
+}
+
+export async function switchScale(requestId, expectedVersion) {
+  const res = await fetch(`${BASE}/scales/switch`, {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ request_id: requestId, expected_version: expectedVersion }),
+  });
+  if (res.status === 401) throw new AuthError("Not logged in");
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw Object.assign(new Error(data.detail || `HTTP ${res.status}`), { status: res.status });
+  return data;
+}

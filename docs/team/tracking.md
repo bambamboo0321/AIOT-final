@@ -32,7 +32,7 @@
 | 1 | 差值 ≥ 10 g 才建紀錄，拿掉 500 上限 | 修改 | ✅ 12/16 `7a85e0a`：complete 與恢復都用原始差值 ≥ 10 g，`limits` 表移除 |
 | 2 | Sensor Key 錯誤回 403（原 401） | 修改 | ✅ 12/16 `7a85e0a`：五個 sensor 端點缺漏／空值／錯誤皆 403 |
 | 3 | 改用 PostgREST 呼叫 RPC（正式 api 只有 Supabase REST，沒有資料庫密碼） | 上線需要 | ✅ 12/16 `7b95da8`：`backend/api/h4_rpc.py` 經 db_request 呼叫 RPC（本機 75 項通過，PostgREST live 測試未跑） |
-| 4 | 附 migration（`database/migrations/`），只 GRANT RPC 需要的，不要 DELETE／TRUNCATE | 上線需要 | ✅ 12/16 `20261216_h4_sessions.sql`＋`database/h4-fields.md`，權限符合決定 g。待 pi 核對正式庫（amount_ml 型別／CHECK、sensor_event_id 索引；water_scale_01 已確認）、備份後執行 |
+| 4 | 附 migration（`database/migrations/`），只 GRANT RPC 需要的，不要 DELETE／TRUNCATE | 上線需要 | ✅ 12/16 pi 已在正式庫執行 `20261216_h4_sessions.sql`（Success）；`h4.members` 已加入 pi 與兩位組員帳號（T 帳號待測試時再加） |
 | 5 | 「換成我」API：actor 由伺服器決定（app_users.id），寫進 `contracts/h4-session.md` | 上線需要 | ✅ 12/16 `9b5e01b`／`9cae5ba`：owner 回 {id=app_users.id, name}、Origin 比對 `WEBAPP_ORIGIN`（本機 62 項測試通過） |
 | 6 | 「秤現在是誰的」唯讀 RPC：輸入 device_id，回傳 owner app_users.id 與 session 狀態（Web App 即時重量卡片用） | 上線需要 | ✅ 12/16 `fc0aa66`：status 加 `device_id`（水／食物秤），唯讀交易、不鎖列 |
 
@@ -47,8 +47,10 @@
 | B2 | 換人通知＋10 分鐘提醒按鈕方案（outbox 派送、`custom_id`、取消呼叫的 API），開新 PR | ⬜ |
 | B3 | `h4_tick` 排程方式提案 | ⬜ |
 | B4 | Discord `/water today` 註冊，準備端對端測試 4 組 | ⬜ |
-| B5 | 依新規則處理 #6／#7／#8 | ⬜ |
+| B5 | 依新規則處理 #6／#7／#8 | ✅ 12/16 已關閉 |
+| B6 | binding 唯讀端點也接受 `food_scale_01`（新 migration PR）；優先於 B2 | ⬜ 12/16 送出 |
 
+H4 已上線（12/16 21:24，`deploy/h4/README.md` B1–B5）；剩 B6 Worker 切換：交給 Worker 對話，先讀 `feat/h4-water-worker` 分支的 `hardware/water_worker/README.md`「B6 接手指南」（感測器已接好）。
 水秤 Worker：✅ 12/16 `97dce67`（`feat/h4-water-worker`）接 pi-57 五個端點，對 `7b95da8` 本機 API 端對端 7 情境通過；接感測器與部署待正式 API 上線（交接見 `hardware/water_worker/README.md`）。pi-57 `252feb2` 另以本機 PostgREST 驗證此 Worker 與 Discord 通知模擬。
 
 pi 自己進行中（不交代）：E5 報告加食物 AI 估算、刪 Groq food-eval 金鑰；Supabase Developer 權限：pi-an、pi-57 皆於 12/16 開通（確切時間未記錄）；`feat/food-ai-estimate` 已審（`176c389`，20 項測試通過）並合併進 main（PR #13）。
@@ -81,6 +83,8 @@ pi 自己進行中（不交代）：E5 報告加食物 AI 估算、刪 Groq food
 | A6 | 酒類走手動輸入 | ⬜ |
 
 12/16 PR #14 `food_catalog`（2,213 筆）已在 Supabase 建立並合併；待：`contracts/food.md` 依食物秤流程開 PR、舊 4 表 anon／authenticated 權限收回 PR。
+
+12/16 PR #15 `food.md` v0.2 已合併（F5 吃後截止改隔天 04:00）。待：`interactions.md` Food 改連 `food.md` 小 PR、權限收回 PR、food 三表 migration PR。PR #17 即時推送：等 pi-57 B6，用本機 API 測後合併；正式 sensor key 由 pi 在 Pi 設定，不給 pi-an。
 
 PR #2（H3）已看過：GPIO guard 擋 5/6、測試完整 👍。
 12/16 已合併 PR #2 進 main（`4bf6e33`）；合併前在 `cbbc64a`＋最新 main 本機實跑 31 個 unittest 通過。
