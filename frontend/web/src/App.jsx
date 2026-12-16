@@ -57,7 +57,7 @@ export default function App() {
     <div className="screen">
       <main className="content">
         {tab === "today" && <Today onAuthLost={onAuthLost} />}
-        {tab === "food" && <Food />}
+        {tab === "food" && <Food onAuthLost={onAuthLost} />}
         {tab === "me" && <Profile user={user} onAuthLost={onAuthLost} onLogout={onAuthLost} />}
       </main>
       <nav className="tabbar">

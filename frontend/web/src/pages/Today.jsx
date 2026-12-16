@@ -4,6 +4,7 @@ import { ChatIcon } from "../icons.jsx";
 import AskAI from "../AskAI.jsx";
 import LiveScales from "../LiveScales.jsx";
 import ScaleOwner from "../ScaleOwner.jsx";
+import { getFoodToday } from "../foodApi.js";
 import { ml, timeLabel, todayLabel } from "../format.js";
 
 const R = 46;
@@ -31,12 +32,14 @@ export default function Today({ onAuthLost }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [askOpen, setAskOpen] = useState(false);
+  const [food, setFood] = useState(null);
 
   const load = useCallback(async () => {
     try {
       const [w, p] = await Promise.all([getWaterToday(), getPending()]);
       setWater(w);
       setPending(p.records);
+      getFoodToday().then(setFood).catch(() => setFood(null));
       setError("");
     } catch (err) {
       if (err instanceof AuthError) return onAuthLost();
@@ -132,15 +135,27 @@ export default function Today({ onAuthLost }) {
           <a href="#/food" className="link">＋ 新增</a>
         </div>
         <div className="nutrients">
-          {[["熱量", "kcal"], ["蛋白質", "g"], ["碳水", "g"], ["脂肪", "g"]].map(([label, unit]) => (
-            <div key={label}>
+          {[["熱量", "kcal", "kcal"], ["蛋白質", "protein_g", "g"], ["碳水", "carb_g", "g"], ["脂肪", "fat_g", "g"]].map(([label, k, unit]) => (
+            <div key={k}>
               <div className="muted small">{label}</div>
-              <div className="num">—</div>
+              <div className="num">{food ? Math.round(food.totals[k]) : "—"}</div>
               <div className="muted tiny">{unit}</div>
             </div>
           ))}
         </div>
-        <div className="placeholder">食物秤整合開發中（H3），完成後顯示今日餐點與營養合計。</div>
+        {food?.totals.partial && <div className="muted tiny">部分營養素缺值，合計不完整。</div>}
+        {food && (food.open.length > 0 || food.incomplete.length > 0 || food.untagged.length > 0) && (
+          <a href="#/food" className="notice warn small">
+            {[food.open.length && `${food.open.length} 筆還沒記吃完`, food.incomplete.length && `${food.incomplete.length} 筆待補記`, food.untagged.length && `${food.untagged.length} 筆未標記`].filter(Boolean).join("・")} →
+          </a>
+        )}
+        {food && food.records.filter((r) => r.status === "complete").slice(-3).map((r) => (
+          <div key={r.id} className="list-row">
+            <span>{timeLabel(r.before_at)}・{r.food?.name || "未標記"}</span>
+            <span className="muted">{r.nutrients?.kcal != null ? `${Math.round(r.nutrients.kcal)} kcal` : `${Math.round(r.eaten_g ?? 0)} g`}</span>
+          </div>
+        ))}
+        {food && food.records.length === 0 && <div className="muted small">今天還沒有飲食紀錄。到「飲食」用食物秤記錄。</div>}
       </section>
 
       <button className="ask-ai" onClick={() => setAskOpen(true)}>
