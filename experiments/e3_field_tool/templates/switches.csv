@@ -1,0 +1,49 @@
+run_id,phase,round,step_id,from_user,to_user,request_id,requested_at,water_seen_at,food_seen_at,water_owner,food_owner,water_version,food_version,notice_at,notice_event_id,result,latency_ms,retry_of,notes
+E3-20261220-01,main,1,M01,U1,U2,,,,,,,,,,,,,,cup_on_scale
+E3-20261220-01,main,1,M02,U2,U3,,,,,,,,,,,,,,cup_on_scale
+E3-20261220-01,main,1,M03,U3,U1,,,,,,,,,,,,,,cup_on_scale
+E3-20261220-01,main,1,M04,U1,U3,,,,,,,,,,,,,,cup_on_scale
+E3-20261220-01,main,1,M05,U3,U2,,,,,,,,,,,,,,cup_on_scale
+E3-20261220-01,main,1,M06,U2,U1,,,,,,,,,,,,,,cup_on_scale
+E3-20261220-01,main,2,M07,U1,U2,,,,,,,,,,,,,,empty_scale
+E3-20261220-01,main,2,M08,U2,U3,,,,,,,,,,,,,,empty_scale
+E3-20261220-01,main,2,M09,U3,U1,,,,,,,,,,,,,,empty_scale
+E3-20261220-01,main,2,M10,U1,U3,,,,,,,,,,,,,,empty_scale
+E3-20261220-01,main,2,M11,U3,U2,,,,,,,,,,,,,,empty_scale
+E3-20261220-01,main,2,M12,U2,U1,,,,,,,,,,,,,,empty_scale
+E3-20261220-01,main,3,M13,U1,U2,,,,,,,,,,,,,,cup_on_scale
+E3-20261220-01,main,3,M14,U2,U3,,,,,,,,,,,,,,cup_on_scale
+E3-20261220-01,main,3,M15,U3,U1,,,,,,,,,,,,,,cup_on_scale
+E3-20261220-01,main,3,M16,U1,U3,,,,,,,,,,,,,,cup_on_scale
+E3-20261220-01,main,3,M17,U3,U2,,,,,,,,,,,,,,cup_on_scale
+E3-20261220-01,main,3,M18,U2,U1,,,,,,,,,,,,,,cup_on_scale
+E3-20261220-01,main,4,M19,U1,U2,,,,,,,,,,,,,,empty_scale
+E3-20261220-01,main,4,M20,U2,U3,,,,,,,,,,,,,,empty_scale
+E3-20261220-01,main,4,M21,U3,U1,,,,,,,,,,,,,,empty_scale
+E3-20261220-01,main,4,M22,U1,U3,,,,,,,,,,,,,,empty_scale
+E3-20261220-01,main,4,M23,U3,U2,,,,,,,,,,,,,,empty_scale
+E3-20261220-01,main,4,M24,U2,U1,,,,,,,,,,,,,,empty_scale
+E3-20261220-01,main,5,M25,U1,U2,,,,,,,,,,,,,,cup_on_scale
+E3-20261220-01,main,5,M26,U2,U3,,,,,,,,,,,,,,cup_on_scale
+E3-20261220-01,main,5,M27,U3,U1,,,,,,,,,,,,,,cup_on_scale
+E3-20261220-01,main,5,M28,U1,U3,,,,,,,,,,,,,,cup_on_scale
+E3-20261220-01,main,5,M29,U3,U2,,,,,,,,,,,,,,cup_on_scale
+E3-20261220-01,main,5,M30,U2,U1,,,,,,,,,,,,,,cup_on_scale
+E3-20261220-01,suspend_resume,1,R01A,U1,U2,,,,,,,,,,,,,,450->300 step1: U2 cuts in while U1 lifted
+E3-20261220-01,suspend_resume,1,R01B,U2,U1,,,,,,,,,,,,,,450->300 step2: U1 resumes and returns cup
+E3-20261220-01,suspend_resume,2,R02A,U1,U2,,,,,,,,,,,,,,450->450 step1: U2 cuts in while U1 lifted
+E3-20261220-01,suspend_resume,2,R02B,U2,U1,,,,,,,,,,,,,,450->450 step2: U1 resumes and returns cup
+E3-20261220-01,suspend_resume,3,R03A,U1,U2,,,,,,,,,,,,,,450->500 step1: U2 cuts in while U1 lifted
+E3-20261220-01,suspend_resume,3,R03B,U2,U1,,,,,,,,,,,,,,450->500 step2: U1 resumes and returns cup
+E3-20261220-01,suspend_resume,4,R04A,U2,U3,,,,,,,,,,,,,,450->300 step1: U3 cuts in while U2 lifted
+E3-20261220-01,suspend_resume,4,R04B,U3,U2,,,,,,,,,,,,,,450->300 step2: U2 resumes and returns cup
+E3-20261220-01,suspend_resume,5,R05A,U2,U3,,,,,,,,,,,,,,450->450 step1: U3 cuts in while U2 lifted
+E3-20261220-01,suspend_resume,5,R05B,U3,U2,,,,,,,,,,,,,,450->450 step2: U2 resumes and returns cup
+E3-20261220-01,suspend_resume,6,R06A,U2,U3,,,,,,,,,,,,,,450->500 step1: U3 cuts in while U2 lifted
+E3-20261220-01,suspend_resume,6,R06B,U3,U2,,,,,,,,,,,,,,450->500 step2: U2 resumes and returns cup
+E3-20261220-01,suspend_resume,7,R07A,U3,U1,,,,,,,,,,,,,,450->300 step1: U1 cuts in while U3 lifted
+E3-20261220-01,suspend_resume,7,R07B,U1,U3,,,,,,,,,,,,,,450->300 step2: U3 resumes and returns cup
+E3-20261220-01,suspend_resume,8,R08A,U3,U1,,,,,,,,,,,,,,450->450 step1: U1 cuts in while U3 lifted
+E3-20261220-01,suspend_resume,8,R08B,U1,U3,,,,,,,,,,,,,,450->450 step2: U3 resumes and returns cup
+E3-20261220-01,suspend_resume,9,R09A,U3,U1,,,,,,,,,,,,,,450->500 step1: U1 cuts in while U3 lifted
+E3-20261220-01,suspend_resume,9,R09B,U1,U3,,,,,,,,,,,,,,450->500 step2: U3 resumes and returns cup
