@@ -55,9 +55,11 @@ Supabase：food_records、food_catalog、food_ai_estimates、food_container_type
 
 | state | 條件 | 顯示（建議） |
 |---|---|---|
-| `EMPTY` | 穩定且 \|毛重\| < `FOOD_EMPTY_G` | 秤上沒有東西 |
+| `EMPTY` | 穩定且毛重 < `FOOD_EMPTY_G`（零點偏移造成的負值也算） | 秤上沒有東西 |
 | `SETTLING` | 不穩定 | 等待穩定 |
 | `LOADED` | 穩定且毛重 ≥ `FOOD_EMPTY_G` | 穩定 |
+
+實作：PR #17（`hardware/smartintake_hw/live.py`、`hardware/scripts/food_scale_live.py`）。綁定查詢失敗或未綁定時 `binding_version` 送 `null`，後端第 3 節第 4 步會拒絕擷取。
 
 食物秤不需要 `NO_OWNER` 等狀態：綁定者由伺服器查詢（`scale-live.md` 第 2 節），Worker 也不判斷吃前、吃後。
 
