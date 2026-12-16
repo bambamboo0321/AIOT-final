@@ -3,17 +3,28 @@ BEGIN;
 CREATE SCHEMA h4_lab;
 REVOKE ALL ON SCHEMA h4_lab FROM PUBLIC;
 SET LOCAL search_path=h4_lab,pg_catalog;
-CREATE TABLE member (id text PRIMARY KEY);
-INSERT INTO member VALUES ('pi'),('pi-an'),('pi-57'),('T1'),('T2'),('T3'),('T4'),('T5');
-ALTER TABLE member ADD COLUMN discord_id text UNIQUE;
--- Synthetic test IDs only. The service resolves the original owner's recipient.
-UPDATE member SET discord_id='10000000000000000'||(CASE id WHEN 'pi' THEN '6' WHEN 'pi-an'
-    THEN '7' WHEN 'pi-57' THEN '8' ELSE right(id,1) END);
-ALTER TABLE member ALTER COLUMN discord_id SET NOT NULL;
--- Synthetic UUIDs stand in for app_users.id in signed Web sessions.
-ALTER TABLE member ADD COLUMN app_user_id uuid UNIQUE;
-UPDATE member SET app_user_id=('00000000-0000-4000-8000-00000000000'||right(discord_id,1))::uuid;
-ALTER TABLE member ALTER COLUMN app_user_id SET NOT NULL;
+-- Local stand-in for the three existing public.app_users fields.
+-- A registered account need not be a member of this station.
+CREATE TABLE app_users (
+    id uuid PRIMARY KEY,
+    discord_user_id text NOT NULL UNIQUE,
+    display_name text NOT NULL
+);
+INSERT INTO app_users
+    SELECT ('00000000-0000-4000-8000-00000000000'||i)::uuid,
+           '10000000000000000'||i, '測試使用者 '||i
+    FROM generate_series(1,9) AS i;
+CREATE TABLE member (
+    id text PRIMARY KEY,  -- private alias for the existing lab/Worker fixtures
+    app_user_id uuid NOT NULL UNIQUE REFERENCES app_users(id)
+);
+INSERT INTO member
+    SELECT alias, ('00000000-0000-4000-8000-00000000000'||i)::uuid
+    FROM unnest(ARRAY['T1','T2','T3','T4','T5','pi','pi-an','pi-57'])
+         WITH ORDINALITY AS members(alias,i);
+CREATE VIEW member_identity AS
+    SELECT m.id, u.id AS app_user_id, u.discord_user_id AS discord_id, u.display_name
+    FROM member m JOIN app_users u ON u.id=m.app_user_id;
 CREATE TABLE station (
     singleton boolean PRIMARY KEY CHECK (singleton),
     owner text REFERENCES member, version bigint NOT NULL DEFAULT 0,
@@ -53,7 +64,9 @@ RETURNS jsonb LANGUAGE sql STABLE SECURITY INVOKER SET search_path=h4_lab,pg_cat
                (as_of AT TIME ZONE 'Asia/Taipei')::date))
     )
     SELECT jsonb_build_object(
-        'outcome',result, 'owner',st.owner, 'version',st.version,
+        'outcome',result, 'version',st.version,
+        'owner',(SELECT jsonb_build_object('id', app_user_id, 'name', display_name)
+                 FROM member_identity WHERE id=st.owner),
         'session_id',st.session_id,
         'state',CASE WHEN st.owner IS NULL THEN 'unbound' ELSE 'active' END,
         'ready',st.baseline IS NOT NULL, 'is_mine',coalesce(st.owner=who,false),
@@ -226,7 +239,7 @@ BEGIN
         RETURN jsonb_build_object('event_id',eid,'state',ev.state,'status',ev.state,
             'session_id',ev.origin_session,'session_version',ev.origin_version,
             'weight_before_g',ev.before_g,'observed_at',ev.observed_at,
-            'recipient_discord_id',(SELECT discord_id FROM member WHERE id=ev.owner));
+            'recipient_discord_id',(SELECT discord_id FROM member_identity WHERE id=ev.owner));
     END IF;
     args := jsonb_build_object('device_id','water_scale_01','version',st.version,'stable',true);
     IF op='complete' AND ev.id IS NULL THEN RETURN '{"error":"NOT_FOUND"}';
@@ -269,7 +282,7 @@ BEGIN
                 UPDATE water_event SET returned_at=observed WHERE id=eid;
                 SELECT jsonb_build_object('record_id',r.id,'amount_ml',r.ml,
                     'recipient_discord_id',m.discord_id) INTO rec
-                    FROM record r JOIN member m ON m.id=ev.owner WHERE r.source_event_id=eid;
+                    FROM record r JOIN member_identity m ON m.id=ev.owner WHERE r.source_event_id=eid;
                 IF op='baseline' THEN
                     answer := jsonb_build_object('resumed',rec||jsonb_build_object('event_id',eid));
                 ELSIF rec IS NOT NULL THEN answer := rec||'{"outcome":"pending"}'::jsonb;

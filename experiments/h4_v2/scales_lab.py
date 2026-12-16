@@ -21,7 +21,7 @@ def main():
         with connect() as db:
             db.execute(Path(__file__).with_name("schema.sql").read_text())
             members = db.execute("""
-                SELECT id, discord_id, app_user_id FROM h4_lab.member
+                SELECT id, discord_id, app_user_id FROM h4_lab.member_identity
                 WHERE id IN ('T1','T2','T3') ORDER BY id
             """).fetchall()
         secret = token_urlsafe()

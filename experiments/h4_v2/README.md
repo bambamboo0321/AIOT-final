@@ -16,7 +16,7 @@
 - sensor.py 提供契約的五個 /internal/sensor 端點，api.create_app 注入本機連線工廠、合成身分與 Worker 金鑰。測試用 /h4 指令只模擬已驗證的身分。正式 Receiver、身分映射、排程與派送尚待對接。沒有修改現行 water-event-for-discord。
 - 本機白名單暫用 water_scale_01。Worker 需每 5 秒讀 binding。切換時若還有杯子，先等舊杯移走；已空秤則等穩定放杯。只送第一個可信穩定值至 baseline。若拿起前還沒有 baseline，API 會回 409 NO_BASELINE。完整範例見 test_water.py 的 test_worker_resume 和 test_h4_26_worker_trace。
 - 成功回應與已保存的衝突均使用原操作、ID、相同內容重送。回覆保留原始 recipient_discord_id，Worker 須用 record_id 去重確認私訊。暫停事件由 baseline 唯一恢復，舊 complete 即使延遲也不寫新讀值。換人通知與提醒意圖保存在 outbox，Worker 以 GET event 核對再通知，不可由兩個派送者重複送。提醒以伺服器接受 start 的時間為基準，observed_at 另存供核對。
-- 依審查決議，原始差值 ≥ 10 g 建立 pending，取消 500 mL 上限。Sensor Key 缺漏或無效統一回 403。台北日界與暫停時亦於滿十分鐘提醒一次仍待確認。食物秤僅共用綁定。部署前需驗證正式 device_id、成員對照、RPC 權限、Worker 自動重送、跨日排程及通知送達。
+- 依審查決議，原始差值 ≥ 10 g 建立 pending，取消 500 mL 上限。Sensor Key 缺漏或無效統一回 403。日界為台北午夜。團隊已決定只提醒拿起中事件，本機 tick 尚待移除暫停事件的提醒。食物秤僅共用綁定。部署前需驗證正式 device_id、成員對照、RPC 權限、Worker 自動重送、跨日排程及通知送達。
 
 ## H4 v0.2 互動展示
 
@@ -91,12 +91,13 @@ Web 只用已驗證 Cookie 內的 uid 對應 app_users.id。Discord 只信任已
 
 ```json
 {
-  "outcome": "status", "state": "active", "owner": "T2", "is_mine": false,
+  "outcome": "status", "state": "active", "owner": {"id":"00000000-0000-4000-8000-000000000002", "name":"測試使用者 2"}, "is_mine": false,
   "version": 2, "session_id": "323ec727-2864-4838-9518-4b874b2fbf9f",
   "ready": false, "water_state": "idle", "my_water_state": "suspended"
 }
 ```
 
+- owner.id 與 owner.name 分別來自 app_users.id 和 display_name，未綁定為 null。實驗以 h4_lab.app_users 合成資料模擬正式欄位，保留 T1 等代號供測試內部使用。
 - outcome 為 status、changed 或 unchanged。同人重選不改版本、不清基準、不重發通知。未綁定時 owner 與 session_id 為 null，初始 version 為 0。
 - water_state 對應目前綁定者，my_water_state 只對應查詢者。idle 閒置、lifted 拿起中、suspended 暫停中。閒置且已綁定但 ready=false 表示等待穩定基準。換回本人後仍為 suspended，直至第一個有效基準恢復量測。待確認紀錄不算進行中事件。沒有回傳體重、杯重、他人事件編號或 Discord ID。
 - 按下「換成我」時，傳入畫面顯示的 version 作為 expected_version，每次新操作產生一個 UUID。若 Discord 使用數字 interaction ID，Receiver 需為同一互動保留相同 UUID。503 或斷線以相同 ID 和內容重試。重送回原快照，之後重新查詢最新狀態。
@@ -126,4 +127,4 @@ curl -s -H "X-SmartIntake-Internal-Key: $RECEIVER" -H 'Content-Type: application
 curl -s -b "si_session=$T1" "$base/app/api/scales/status?device_id=water_scale_01"
 ```
 
-[本機驗證結果](scales-results.txt) 通過 59 項（另有 1 項 Starlette／AnyIO 棄用警告）。涵蓋並發、重送、非成員、代選、多人暫停、恢復及鎖逾時。Worker 原 12 個情境在 FakeServer 與 FastAPI＋PostgreSQL 各通過 12 項。另以本機 HTTP 呼叫四個入口，確認 T1 能讀到 T2 接手後的 v2。沒有執行實機 E3。
+[本機驗證結果](scales-results.txt) 通過 62 項（另有 1 項 Starlette／AnyIO 棄用警告）。涵蓋並發、重送、非成員、代選、多人暫停、恢復及鎖逾時。Worker 原 12 個情境在 FakeServer 與 FastAPI＋PostgreSQL 各通過 12 項。另以本機 HTTP 呼叫四個入口，確認 T1 能讀到 T2 接手後的 v2。沒有執行實機 E3。

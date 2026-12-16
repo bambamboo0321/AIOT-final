@@ -26,6 +26,10 @@ def did(n):
     return f"10000000000000000{n}"
 
 
+def owner(n):
+    return {"id": f"00000000-0000-4000-8000-{n:012d}", "name": f"測試使用者 {n}"}
+
+
 def cookie(n, seconds=600):
     uid = f"00000000-0000-4000-8000-{n:012d}"
     token = sign_session({"uid": uid, "did": did(n), "exp": int(time()) + seconds}, "web-key")
@@ -40,6 +44,7 @@ def command(version):
 def db(connections):
     conn = connections[0]
     conn.execute("""
+        UPDATE h4_lab.app_users SET display_name='測試使用者 '||right(discord_user_id,1);
         TRUNCATE h4_lab.water_event, h4_lab.record, h4_lab.outbox,
                  h4_lab.receipt, h4_lab.worker_receipt, h4_lab.station;
         INSERT INTO h4_lab.station(singleton) VALUES(true)
@@ -90,14 +95,14 @@ def test_round_trip(client, db):
         state="unbound", owner=None, version=0, session_id=None, ready=False, is_mine=False,
         outcome="status", water_state="idle", my_water_state="idle")
     first = web(c, 1, command(0)).json()
-    assert first["owner"] == "T1" and first["is_mine"] and not first["ready"]
+    assert first["owner"] == owner(1) and first["is_mine"] and not first["ready"]
     baseline(c, 1, 450)
     assert bot(c, 1).json()["ready"]
     event = lift(c, first)
     assert bot(c, 2).json()["water_state"] == "lifted"
     assert web(c, 1).json()["my_water_state"] == "lifted"
     second = bot(c, 2, command(1)).json()
-    assert second["owner"] == "T2" and second["water_state"] == "idle"
+    assert second["owner"] == owner(2) and second["water_state"] == "idle"
     assert not second["ready"] and second["my_water_state"] == "idle"
     old = web(c, 1).json()
     assert old["my_water_state"] == "suspended" and not old["is_mine"]
@@ -128,7 +133,7 @@ def test_repeat_and_conflict(client, db):
         assert response.status_code == 409 and response.json()["detail"] == "IDEMPOTENCY_CONFLICT"
     stale = web(client, 1, command(1))
     assert stale.status_code == 409 and stale.json()["detail"] == "VERSION_CONFLICT"
-    assert bot(client, 1).json()["owner"] == "T2"
+    assert bot(client, 1).json()["owner"] == owner(2)
     assert db.execute("SELECT count(*) FROM h4_lab.outbox").fetchone() == (1,)
 
 
@@ -145,9 +150,10 @@ def test_both_channels_race(client, db):
         results = [r.result(timeout=6) for r in requests]
     assert sorted(r.status_code for r in results) == [200, 409]
     winner = next(r.json() for r in results if r.status_code == 200)
-    assert winner["version"] == 2 and winner["owner"] in ("T2", "T3")
+    assert winner["version"] == 2 and winner["owner"] in (owner(2), owner(3))
     assert web(client, 1).json() == bot(client, 1).json()
-    assert db.execute("SELECT new_owner FROM h4_lab.outbox").fetchall() == [(winner["owner"],)]
+    expected = "T2" if winner["owner"] == owner(2) else "T3"
+    assert db.execute("SELECT new_owner FROM h4_lab.outbox").fetchall() == [(expected,)]
 
 
 def test_credentials(client):
@@ -189,7 +195,7 @@ def test_failed_request_cannot_become_valid_later(client):
     assert bot(client, 1, request).status_code == 409
     assert web(client, 2, command(0)).json()["version"] == 1
     assert web(client, 1, request).status_code == 409
-    assert web(client, 2).json()["owner"] == "T2"
+    assert web(client, 2).json()["owner"] == owner(2)
 
 
 def test_multiple_paused_owners(client):
@@ -217,7 +223,7 @@ def test_session_uid_is_authoritative(client):
     assert switch(uid="invalid", did=did(1)).status_code == 401
     assert switch(uid=str(uuid4()), did=did(1)).status_code == 403
     result = switch(uid="00000000-0000-4000-8000-000000000002", did=did(1))
-    assert result.json()["owner"] == "T2"
+    assert result.json()["owner"] == owner(2)
     assert bot(client, 2).json()["is_mine"]
 
 
@@ -290,3 +296,37 @@ def test_read_does_not_process_midnight_or_change_event(client, db):
         assert result.json()["my_water_state"] == "idle"
     assert db.execute("SELECT state FROM h4_lab.water_event").fetchall() == [("suspended",)]
     assert db.execute("SELECT count(*) FROM h4_lab.outbox").fetchone() == (1,)
+
+
+def test_owner_from_account_and_replay_keeps_original_snapshot(client, db):
+    request = command(0)
+    first = web(client, 1, request).json()
+    assert first["owner"] == owner(1)
+    db.execute("UPDATE h4_lab.app_users SET display_name='同名' WHERE id=%s", (owner(1)["id"],))
+    assert bot(client, 1, request).json() == first
+    live = bot(client, 1).json()
+    assert live["owner"] == {"id": owner(1)["id"], "name": "同名"}
+    assert live["is_mine"]
+
+
+def test_equal_names_are_distinct_and_no_discord_id_leaks(client, db):
+    db.execute("UPDATE h4_lab.app_users SET display_name='同名'")
+    first = bot(client, 1, command(0)).json()
+    second = web(client, 2, command(1)).json()
+    assert first["owner"]["name"] == second["owner"]["name"] == "同名"
+    assert first["owner"]["id"] != second["owner"]["id"]
+    for device in ("water_scale_01", "food_scale_01"):
+        for response in by_device(client, device):
+            assert response.json()["owner"] == {"id": owner(2)["id"], "name": "同名"}
+            assert not response.json()["is_mine"]
+            assert did(2) not in response.text and "T2" not in response.text
+    assert bot(client, 2).json()["is_mine"]
+
+
+def test_registered_nonmember_cannot_query_owner(client, db):
+    web(client, 1, command(0))
+    assert db.execute("SELECT id FROM h4_lab.app_users WHERE discord_user_id=%s", (did(9),)).fetchone()
+    for channel in (web, bot):
+        assert channel(client, 9).json() == {"detail": "NOT_A_MEMBER"}
+        assert channel(client, 9, command(1)).status_code == 403
+    assert web(client, 1).json()["owner"] == owner(1)

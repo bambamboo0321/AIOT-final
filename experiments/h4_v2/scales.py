@@ -36,10 +36,16 @@ class DiscordSwitch(Switch, DiscordActor):
     pass
 
 
+class Owner(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    id: UUID
+    name: str
+
+
 class Snapshot(BaseModel):
     outcome: Literal["status", "changed", "unchanged"]
     state: Literal["unbound", "active"]
-    owner: str | None
+    owner: Owner | None
     version: int
     session_id: UUID | None
     ready: bool
@@ -88,13 +94,13 @@ def router(connect, session_secret, receiver_key, webapp_origin=None):
                 if switch is None:
                     row = db.execute("""
                         SELECT h4_lab.scale_snapshot(s, m.id, 'status', statement_timestamp())
-                        FROM h4_lab.member m CROSS JOIN h4_lab.station s
+                        FROM h4_lab.member_identity m CROSS JOIN h4_lab.station s
                         WHERE m.app_user_id=%s OR m.discord_id=%s
                     """, actor).fetchone()
                 else:
                     body = dict(action="switch", view="scales", version=switch.expected_version)
                     row = db.execute("""
-                        SELECT h4_lab.operate(id, %s, %s) FROM h4_lab.member
+                        SELECT h4_lab.operate(id, %s, %s) FROM h4_lab.member_identity
                         WHERE app_user_id=%s OR discord_id=%s
                     """, (switch.request_id, Jsonb(body), *actor)).fetchone()
                 if not row:
