@@ -1,0 +1,205 @@
+from concurrent.futures import ThreadPoolExecutor
+from functools import partial
+from threading import Barrier
+from time import time
+from uuid import uuid4
+
+import psycopg
+import pytest
+from fastapi.testclient import TestClient
+
+from backend.api.webapp import SESSION_COOKIE, sign_session
+from .api import create_app
+from .pg_fixture import cluster, connections
+
+WEB = "/app/api/scales/"
+BOT = "/internal/discord/h4/scales/"
+DEVICE = "/internal/sensor/devices/water_scale_01/"
+EVENTS = "/internal/sensor/events/"
+WORKER = {"X-SmartIntake-Sensor-Key": "worker-key"}
+RECEIVER = {"X-SmartIntake-Internal-Key": "receiver-key"}
+NOW = "2026-12-16T10:00:00+08:00"
+
+
+def did(n):
+    return f"10000000000000000{n}"
+
+
+def cookie(n, seconds=600):
+    token = sign_session({"did": did(n), "exp": int(time()) + seconds}, "web-key")
+    return {"Cookie": f"{SESSION_COOKIE}={token}"}
+
+
+def command(version):
+    return {"request_id": str(uuid4()), "expected_version": version}
+
+
+@pytest.fixture
+def db(connections):
+    conn = connections[0]
+    conn.execute("""
+        TRUNCATE h4_lab.water_event, h4_lab.record, h4_lab.outbox,
+                 h4_lab.receipt, h4_lab.worker_receipt, h4_lab.station;
+        INSERT INTO h4_lab.station(singleton) VALUES(true)
+    """)
+    return conn
+
+
+@pytest.fixture
+def client(cluster, db):
+    connect = partial(psycopg.connect, host=cluster, hostaddr="", port=5432,
+                      user="h4", dbname="postgres", connect_timeout=3)
+    app = create_app(connect, {}, "worker-key", session_secret="web-key",
+                     receiver_key="receiver-key")
+    with TestClient(app) as c:
+        yield c
+
+
+def web(c, n, body=None):
+    if body is None:
+        return c.get(WEB+"status", headers=cookie(n))
+    return c.post(WEB+"switch", headers=cookie(n), json=body)
+
+
+def bot(c, n, body=None):
+    return c.post(BOT+("status" if body is None else "switch"), headers=RECEIVER,
+                  json={"discord_user_id": did(n), **(body or {})})
+
+
+def baseline(c, version, grams):
+    data = dict(**command(version), weight_g=grams, observed_at=NOW)
+    return c.post(DEVICE+"baseline", headers=WORKER, json=data).raise_for_status().json()
+
+
+def lift(c, snapshot):
+    event = str(uuid4())
+    data = dict(event_id=event, device_id="water_scale_01", event_type="drink_candidate",
+                expected_session_id=snapshot["session_id"], expected_version=snapshot["version"],
+                weight_before_g=450, observed_at=NOW)
+    assert c.post(EVENTS+"start", headers=WORKER, json=data).status_code == 201
+    return event
+
+
+def test_round_trip(client, db):
+    c = client
+    initial = web(c, 1)
+    assert "no-store" in initial.headers["cache-control"]
+    assert initial.json() == bot(c, 1).json() == dict(
+        owner=None, version=0, session_id=None, ready=False, is_mine=False,
+        outcome="status", water_state="idle", my_water_state="idle")
+    first = web(c, 1, command(0)).json()
+    assert first["owner"] == "T1" and first["is_mine"] and not first["ready"]
+    baseline(c, 1, 450)
+    assert bot(c, 1).json()["ready"]
+    event = lift(c, first)
+    assert bot(c, 2).json()["water_state"] == "lifted"
+    assert web(c, 1).json()["my_water_state"] == "lifted"
+    second = bot(c, 2, command(1)).json()
+    assert second["owner"] == "T2" and second["water_state"] == "idle"
+    assert not second["ready"] and second["my_water_state"] == "idle"
+    old = web(c, 1).json()
+    assert old["my_water_state"] == "suspended" and not old["is_mine"]
+    assert old == bot(c, 1).json()
+    assert web(c, 3).json()["my_water_state"] == "idle"
+    assert set(old) == set(initial.json())
+    baseline(c, 2, 620)
+    back = web(c, 1, command(2)).json()
+    assert back["water_state"] == "suspended" and not back["ready"]
+    resumed = baseline(c, 3, 300)["resumed"]
+    assert resumed["event_id"] == event and resumed["amount_ml"] == 150
+    assert resumed["recipient_discord_id"] == did(1)
+    final = bot(c, 1).json()
+    assert final["ready"] and final["water_state"] == final["my_water_state"] == "idle"
+    assert db.execute("SELECT count(*) FROM h4_lab.outbox").fetchone() == (2,)
+
+
+def test_repeat_and_conflict(client, db):
+    request = command(0)
+    first = bot(client, 1, request).json()
+    baseline(client, 1, 450)
+    same = web(client, 1, command(1)).json()
+    assert same["outcome"] == "unchanged" and same["ready"] and same["version"] == 1
+    assert same["session_id"] == first["session_id"]
+    assert bot(client, 2, command(1)).json()["version"] == 2
+    assert web(client, 1, request).json() == first
+    for response in (bot(client, 2, request), web(client, 1, dict(request, expected_version=2))):
+        assert response.status_code == 409 and response.json()["detail"] == "IDEMPOTENCY_CONFLICT"
+    stale = web(client, 1, command(1))
+    assert stale.status_code == 409 and stale.json()["detail"] == "VERSION_CONFLICT"
+    assert bot(client, 1).json()["owner"] == "T2"
+    assert db.execute("SELECT count(*) FROM h4_lab.outbox").fetchone() == (1,)
+
+
+def test_both_channels_race(client, db):
+    web(client, 1, command(0))
+    barrier = Barrier(2)
+
+    def switch(channel, n):
+        barrier.wait(timeout=4)
+        return channel(client, n, command(1))
+
+    with ThreadPoolExecutor(2) as pool:
+        requests = [pool.submit(switch, web, 2), pool.submit(switch, bot, 3)]
+        results = [r.result(timeout=6) for r in requests]
+    assert sorted(r.status_code for r in results) == [200, 409]
+    winner = next(r.json() for r in results if r.status_code == 200)
+    assert winner["version"] == 2 and winner["owner"] in ("T2", "T3")
+    assert web(client, 1).json() == bot(client, 1).json()
+    assert db.execute("SELECT new_owner FROM h4_lab.outbox").fetchall() == [(winner["owner"],)]
+
+
+def test_credentials(client):
+    for headers in ({}, WORKER, RECEIVER, cookie(1, -60), {"Cookie": "si_session=invalid"}):
+        assert client.get(WEB+"status", headers=headers).status_code == 401
+    for headers in ({}, WORKER, cookie(1), {"X-SmartIntake-Internal-Key": "worker-key"}):
+        assert client.post(BOT+"status", headers=headers, json={"discord_user_id": did(1)}).status_code == 401
+    for channel in (web, bot):
+        assert channel(client, 9, command(0)).status_code == 403
+        assert channel(client, 9).status_code == 403
+    headers = {**cookie(1), "Origin": "https://other.invalid"}
+    assert client.post(WEB+"switch", headers=headers, json=command(0)).status_code == 403
+    assert web(client, 1).json()["version"] == 0
+
+
+@pytest.mark.parametrize("extra", [
+    {"owner": "T2"}, {"actor": "T2"}, {"target_user_id": "T2"},
+    {"expected_version": -1}, {"expected_version": True}, {"expected_version": "0"},
+    {"request_id": "bad"},
+])
+def test_invalid_input(client, extra):
+    for channel in (web, bot):
+        assert channel(client, 1, {**command(0), **extra}).status_code == 422
+    assert web(client, 1, dict(command(0), discord_user_id=did(2))).status_code == 422
+    assert web(client, 1).json()["owner"] is None
+
+
+def test_lock_timeout_retry(client, db):
+    request = command(0)
+    with db.transaction():
+        db.execute("SELECT * FROM h4_lab.station FOR UPDATE")
+        response = bot(client, 1, request)
+        assert response.status_code == 503
+    assert web(client, 1, request).json()["outcome"] == "changed"
+
+
+def test_failed_request_cannot_become_valid_later(client):
+    request = command(1)
+    assert bot(client, 1, request).status_code == 409
+    assert web(client, 2, command(0)).json()["version"] == 1
+    assert web(client, 1, request).status_code == 409
+    assert web(client, 2).json()["owner"] == "T2"
+
+
+def test_multiple_paused_owners(client):
+    for n in (1, 2):
+        current = web(client, n, command(n-1)).json()
+        baseline(client, n, 450)
+        lift(client, current)
+    assert bot(client, 3, command(2)).json()["my_water_state"] == "idle"
+    for n in (1, 2):
+        snap = web(client, n).json()
+        assert snap["my_water_state"] == "suspended" and snap["water_state"] == "idle"
+    assert bot(client, 2, command(3)).json()["water_state"] == "suspended"
+    assert baseline(client, 4, 350)["resumed"]["recipient_discord_id"] == did(2)
+    assert bot(client, 1).json()["my_water_state"] == "suspended"
+    assert web(client, 2).json()["my_water_state"] == "idle"

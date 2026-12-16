@@ -21,12 +21,18 @@ class Command(BaseModel):
     stable: bool | None = Field(default=None, strict=True)
 
 
-def create_app(connect, users, worker_key):
+def create_app(connect, users, worker_key, *, session_secret=None, receiver_key=None):
     if not worker_key or worker_key in users or "worker" in users.values() or "" in users:
         raise ValueError("Separate user and Worker credentials required")
     app = FastAPI(title="H4 v0.2 disposable lab")
 
     app.include_router(router(connect,worker_key))
+    if session_secret is not None or receiver_key is not None:
+        from .scales import router as scales_router
+        keys = {session_secret, receiver_key, worker_key}
+        if not session_secret or not receiver_key or len(keys) != 3 or keys.intersection(users):
+            raise ValueError("Use distinct Web, Receiver, Worker and lab credentials")
+        app.include_router(scales_router(connect, session_secret, receiver_key))
 
     @app.post("/h4")
     def execute(cmd: Command, authorization: str = Header(default="")):

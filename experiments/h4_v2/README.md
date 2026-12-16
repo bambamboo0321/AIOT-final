@@ -73,3 +73,55 @@ git fetch origin feat/h4-water-worker
 第二輪只替換測試中的 FakeServer 建構方式，保留原 Worker 狀態機與斷言。Bridge 將 U1–U3 映射至 T1–T3，將事件代號換成 UUID，透過本機 API 執行切換及量測，再查詢紀錄與通知佇列。跨日、基準遺失、解除綁定由測試直接在暫存庫模擬。這些測試不驗證正式排程、網路、Discord 送達或 GPIO。
 
 **尚待對齊**　FakeServer 將差值四捨五入到小數兩位後檢查 10 g 下限，未設上限。H4 使用原始差值及 10–500 mL 閉區間。這 12 個情境未涵蓋上限與近門檻的小數差異。
+
+## App／Discord 共用切換與狀態（2026-12-16 本機提案）
+
+以下路徑與欄位待 pi 確認。兩個入口共用同一個 PostgreSQL 交易與版本，飲水秤和食物秤使用同一份 owner。食物事件仍待 D3。沒有更改舊版 /internal/discord/h4、正式 Web App、Receiver、Worker 契約或舊展示。
+
+| 入口 | 方法與路徑 | 身分及輸入 |
+| --- | --- | --- |
+| App 查詢 | GET /app/api/scales/status | 已簽章的 si_session Cookie |
+| App 換成我 | POST /app/api/scales/switch | 同一 Cookie，JSON 傳 request_id (UUID)、expected_version (非負整數) |
+| Discord 查詢 | POST /internal/discord/h4/scales/status | X-SmartIntake-Internal-Key，JSON 傳 discord_user_id |
+| Discord 換成我 | POST /internal/discord/h4/scales/switch | 同一 Receiver 金鑰與身分，另傳 request_id、expected_version |
+
+Web 取已驗證 Cookie 內的 did。Discord 只信任已驗簽的 Receiver，必須由 Receiver 取互動本人的 Discord ID，不能用使用者輸入的 ID。兩者以 discord_id 對應本機白名單。前端不可取得 Receiver 或 Worker 金鑰。正式上線前需核對 app_users、反向代理 Origin、Receiver 驗簽與成員管理。
+
+四個入口共用 200 回應。以下為 T2 接手、T1 查詢的範例。
+
+```json
+{
+  "outcome": "status", "owner": "T2", "is_mine": false,
+  "version": 2, "session_id": "323ec727-2864-4838-9518-4b874b2fbf9f",
+  "ready": false, "water_state": "idle", "my_water_state": "suspended"
+}
+```
+
+- outcome 為 status、changed 或 unchanged。同人重選不改版本、不清基準、不重發通知。未綁定時 owner 與 session_id 為 null，初始 version 為 0。
+- water_state 對應目前綁定者，my_water_state 只對應查詢者。idle 閒置、lifted 拿起中、suspended 暫停中。閒置且已綁定但 ready=false 表示等待穩定基準。換回本人後仍為 suspended，直至第一個有效基準恢復量測。待確認紀錄不算進行中事件。沒有回傳體重、杯重、他人事件編號或 Discord ID。
+- 按下「換成我」時，傳入畫面顯示的 version 作為 expected_version，每次新操作產生一個 UUID。若 Discord 使用數字 interaction ID，Receiver 需為同一互動保留相同 UUID。503 或斷線以相同 ID 和內容重試。重送回原快照，之後重新查詢最新狀態。
+- 錯誤以 HTTP 狀態及 detail 表示。401 認證失敗，403 非成員或來源不符，422 輸入不符。409 VERSION_CONFLICT 需重讀後由本人重新操作，409 IDEMPOTENCY_CONFLICT 表示請求 ID 已綁定其他內容或成員。503 暫時無法服務。
+
+### 本機重現
+
+安裝本頁開頭依賴。在 repo 根目錄執行以下指令，服務只監聽 127.0.0.1:18088，文件位於 /docs。使用新建的私有暫存庫，與 18087 展示頁分開。Ctrl+C 結束清除。
+
+```sh
+.venv/bin/python -m experiments.h4_v2.scales_lab
+```
+
+將啟動時印出的四行測試變數貼到第二個終端機。Cookie 一小時有效，服務重啟後憑證重建。只使用合成資料。以下從未綁定開始，先由 T1 在 App 接手，再由 T2 在 Discord 接手。
+
+```sh
+base=http://127.0.0.1:18088
+curl -s -b "si_session=$T1" "$base/app/api/scales/status"
+curl -s -b "si_session=$T1" -H 'Content-Type: application/json' \
+  -d "{\"request_id\":\"$(uuidgen)\",\"expected_version\":0}" "$base/app/api/scales/switch"
+curl -s -H "X-SmartIntake-Internal-Key: $RECEIVER" -H 'Content-Type: application/json' \
+  -d "{\"discord_user_id\":\"$DID_T2\"}" "$base/internal/discord/h4/scales/status"
+curl -s -H "X-SmartIntake-Internal-Key: $RECEIVER" -H 'Content-Type: application/json' \
+  -d "{\"discord_user_id\":\"$DID_T2\",\"request_id\":\"$(uuidgen)\",\"expected_version\":1}" "$base/internal/discord/h4/scales/switch"
+curl -s -b "si_session=$T1" "$base/app/api/scales/status"
+```
+
+[本機驗證結果](scales-results.txt) 通過 34 項（新增 14 項，另有 1 項 Starlette／AnyIO 棄用警告）。涵蓋並發、重送、非成員、代選、多人暫停、恢復及鎖逾時。Worker 原 12 個情境在 FakeServer 與 FastAPI＋PostgreSQL 各通過 12 項。另以本機 HTTP 呼叫四個入口，確認 T1 能讀到 T2 接手後的 v2。沒有執行實機 E3。

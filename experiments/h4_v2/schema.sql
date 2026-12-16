@@ -147,6 +147,19 @@ BEGIN
     END IF;
     reply := jsonb_build_object('outcome',outcome,'owner',st.owner,'version',st.version,
         'session_id',st.session_id,'ready',st.baseline IS NOT NULL);
+    -- Capture both views under the station lock, before saving the replay result.
+    IF body->>'view'='scales' AND op IN ('status','switch') THEN
+        reply := reply || jsonb_build_object(
+            'is_mine', coalesce(st.owner=who,false),
+            'water_state', coalesce((
+                SELECT CASE state WHEN 'collecting' THEN 'lifted' ELSE state END
+                FROM water_event WHERE owner=st.owner AND state IN ('collecting','suspended')
+            ), 'idle'),
+            'my_water_state', coalesce((
+                SELECT CASE state WHEN 'collecting' THEN 'lifted' ELSE state END
+                FROM water_event WHERE owner=who AND state IN ('collecting','suspended')
+            ), 'idle'));
+    END IF;
     IF who='worker' THEN
         SELECT id INTO effective FROM water_event WHERE owner=st.owner AND state IN ('suspended','collecting');
         reply := reply || jsonb_build_object('open_event_id',effective,'baseline_g',st.baseline);
