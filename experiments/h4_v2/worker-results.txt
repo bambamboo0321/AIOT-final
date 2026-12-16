@@ -1,8 +1,10 @@
-Worker f186359caa0c9a5948b96cad1cb3340173655bd9
+Worker 97dce67456189cf6ef0893fee63bc80e3e6025aa
 FakeServer
 test_first_cup_is_baseline_then_drink (water_worker.tests.test_fsm.TestNormal.test_first_cup_is_baseline_then_drink) ... ok
 test_owner_fixed_at_lift_start_carries_weight_before (water_worker.tests.test_fsm.TestNormal.test_owner_fixed_at_lift_start_carries_weight_before) ... ok
+test_record_minimum_10_g_no_upper_cap (water_worker.tests.test_fsm.TestNormal.test_record_minimum_10_g_no_upper_cap) ... ok
 test_refill_and_noise_create_no_record (water_worker.tests.test_fsm.TestNormal.test_refill_and_noise_create_no_record) ... ok
+test_threshold_uses_raw_difference_not_rounded (water_worker.tests.test_fsm.TestNormal.test_threshold_uses_raw_difference_not_rounded) ... ok
 test_unbound_records_nothing (water_worker.tests.test_fsm.TestNormal.test_unbound_records_nothing) ... ok
 test_unstable_readings_reset_counters (water_worker.tests.test_fsm.TestNormal.test_unstable_readings_reset_counters) ... ok
 test_resume_with_refill_creates_no_record (water_worker.tests.test_fsm.TestSwitch.test_resume_with_refill_creates_no_record) ... ok
@@ -15,13 +17,42 @@ test_three_users_rotation_no_wrong_owner (water_worker.tests.test_fsm.TestSwitch
 test_unbind_drops_open_event (water_worker.tests.test_fsm.TestSwitch.test_unbind_drops_open_event) ... ok
 
 ----------------------------------------------------------------------
-Ran 12 tests in 0.001s
+Ran 14 tests in 0.001s
 
 OK
+Pinned runtime + upstream lab integration
+============================= test session starts ==============================
+platform darwin -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0 -- ./.venv/bin/python
+cachedir: .pytest_cache
+rootdir: <temp>/water_worker/tests
+plugins: platformdirs-4.15.1, anyio-4.16.0
+collecting ... collected 16 items
+
+<temp>/water_worker/tests/test_runtime.py::TestClient::test_error_mapping
+<temp>/water_worker/tests/test_runtime.py::TestClient::test_error_mapping PASSED [  6%]
+<temp>/water_worker/tests/test_runtime.py::TestClient::test_key_required PASSED [ 12%]
+<temp>/water_worker/tests/test_runtime.py::TestClient::test_request_shapes_and_headers PASSED [ 18%]
+<temp>/water_worker/tests/test_runtime.py::TestOutbox::test_order_stop_on_unavailable_and_persistence PASSED [ 25%]
+<temp>/water_worker/tests/test_runtime.py::TestOutbox::test_private_permissions PASSED [ 31%]
+<temp>/water_worker/tests/test_runtime.py::TestOutbox::test_rejected_goes_to_dead_and_queue_continues PASSED [ 37%]
+<temp>/water_worker/tests/test_runtime.py::TestDiscord::test_buttons_and_dedup_across_restart PASSED [ 43%]
+<temp>/water_worker/tests/test_runtime.py::TestDiscord::test_errors PASSED [ 50%]
+<temp>/water_worker/tests/test_runtime.py::TestDiscord::test_message_rounding PASSED [ 56%]
+<temp>/water_worker/tests/lab_check.py::test_normal_drink_sends_one_dm PASSED [ 62%]
+<temp>/water_worker/tests/lab_check.py::test_switch_while_lifted_suspends_then_resumes PASSED [ 68%]
+<temp>/water_worker/tests/lab_check.py::test_outage_resends_in_order PASSED [ 75%]
+<temp>/water_worker/tests/lab_check.py::test_restart_with_queued_events PASSED [ 81%]
+<temp>/water_worker/tests/lab_check.py::test_start_made_stale_while_offline_is_quarantined PASSED [ 87%]
+<temp>/water_worker/tests/lab_check.py::test_raw_threshold PASSED [ 93%]
+<temp>/water_worker/tests/lab_check.py::test_no_owner_records_nothing PASSED [100%]
+
+=============== 16 passed, 1 warning, 4 subtests passed in 1.41s ===============
 FastAPI + PostgreSQL
 test_first_cup_is_baseline_then_drink (water_worker.tests.test_fsm.TestNormal.test_first_cup_is_baseline_then_drink) ... ok
 test_owner_fixed_at_lift_start_carries_weight_before (water_worker.tests.test_fsm.TestNormal.test_owner_fixed_at_lift_start_carries_weight_before) ... ok
+test_record_minimum_10_g_no_upper_cap (water_worker.tests.test_fsm.TestNormal.test_record_minimum_10_g_no_upper_cap) ... ok
 test_refill_and_noise_create_no_record (water_worker.tests.test_fsm.TestNormal.test_refill_and_noise_create_no_record) ... ok
+test_threshold_uses_raw_difference_not_rounded (water_worker.tests.test_fsm.TestNormal.test_threshold_uses_raw_difference_not_rounded) ... ok
 test_unbound_records_nothing (water_worker.tests.test_fsm.TestNormal.test_unbound_records_nothing) ... ok
 test_unstable_readings_reset_counters (water_worker.tests.test_fsm.TestNormal.test_unstable_readings_reset_counters) ... ok
 test_resume_with_refill_creates_no_record (water_worker.tests.test_fsm.TestSwitch.test_resume_with_refill_creates_no_record) ... ok
@@ -34,6 +65,28 @@ test_three_users_rotation_no_wrong_owner (water_worker.tests.test_fsm.TestSwitch
 test_unbind_drops_open_event (water_worker.tests.test_fsm.TestSwitch.test_unbind_drops_open_event) ... ok
 
 ----------------------------------------------------------------------
-Ran 12 tests in 0.607s
+Ran 14 tests in 0.660s
+
+OK
+
+PostgREST + PostgreSQL 97dce67456189cf6ef0893fee63bc80e3e6025aa
+test_first_cup_is_baseline_then_drink (water_worker.tests.test_fsm.TestNormal.test_first_cup_is_baseline_then_drink) ... ok
+test_owner_fixed_at_lift_start_carries_weight_before (water_worker.tests.test_fsm.TestNormal.test_owner_fixed_at_lift_start_carries_weight_before) ... ok
+test_record_minimum_10_g_no_upper_cap (water_worker.tests.test_fsm.TestNormal.test_record_minimum_10_g_no_upper_cap) ... ok
+test_refill_and_noise_create_no_record (water_worker.tests.test_fsm.TestNormal.test_refill_and_noise_create_no_record) ... ok
+test_threshold_uses_raw_difference_not_rounded (water_worker.tests.test_fsm.TestNormal.test_threshold_uses_raw_difference_not_rounded) ... ok
+test_unbound_records_nothing (water_worker.tests.test_fsm.TestNormal.test_unbound_records_nothing) ... ok
+test_unstable_readings_reset_counters (water_worker.tests.test_fsm.TestNormal.test_unstable_readings_reset_counters) ... ok
+test_resume_with_refill_creates_no_record (water_worker.tests.test_fsm.TestSwitch.test_resume_with_refill_creates_no_record) ... ok
+test_start_refused_quarantines_lift (water_worker.tests.test_fsm.TestSwitch.test_start_refused_quarantines_lift) ... ok
+test_suspended_not_resumed_same_day_becomes_incomplete (water_worker.tests.test_fsm.TestSwitch.test_suspended_not_resumed_same_day_becomes_incomplete) ... ok
+test_switch_while_lifted_suspends_and_resumes (water_worker.tests.test_fsm.TestSwitch.test_switch_while_lifted_suspends_and_resumes)
+The decision example: 450 g lifted, switch away and back, 300 g. ... ok
+test_switch_with_old_cup_on_scale_ignores_first_lift (water_worker.tests.test_fsm.TestSwitch.test_switch_with_old_cup_on_scale_ignores_first_lift) ... ok
+test_three_users_rotation_no_wrong_owner (water_worker.tests.test_fsm.TestSwitch.test_three_users_rotation_no_wrong_owner) ... ok
+test_unbind_drops_open_event (water_worker.tests.test_fsm.TestSwitch.test_unbind_drops_open_event) ... ok
+
+----------------------------------------------------------------------
+Ran 14 tests in 0.296s
 
 OK

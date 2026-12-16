@@ -17,7 +17,7 @@ from .api import create_app
 from .local_pg import private_cluster
 from .sensor import WATER
 
-REVISION = "f186359caa0c9a5948b96cad1cb3340173655bd9"
+REVISION = "97dce67456189cf6ef0893fee63bc80e3e6025aa"
 ROOT = Path(__file__).resolve().parent
 SENSOR = "/internal/sensor"
 DEVICE = f"{SENSOR}/devices/{WATER}"
@@ -139,7 +139,9 @@ class Bridge:
 def load_worker(tmp):
     # Read only the pinned Python sources. Never check out or modify the Worker branch.
     for name in ("__init__.py", "fsm.py", "fake_server.py",
-                 "tests/__init__.py", "tests/test_fsm.py"):
+                 "client.py", "outbox.py", "runner.py", "discord_dm.py",
+                 "tests/__init__.py", "tests/test_fsm.py", "tests/test_runtime.py",
+                 "tests/lab_check.py"):
         path = Path(tmp) / "water_worker" / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(subprocess.check_output(
@@ -157,7 +159,7 @@ def run(module, label):
     suite = unittest.defaultTestLoader.loadTestsFromModule(module)
     print(label, flush=True)
     result = unittest.TextTestRunner(stream=sys.stdout, verbosity=2).run(suite)
-    return result.wasSuccessful() and result.testsRun == 12 and not result.skipped
+    return result.wasSuccessful() and result.testsRun == 14 and not result.skipped
 
 
 def main():
@@ -167,6 +169,11 @@ def main():
     with TemporaryDirectory() as tmp:
         worker = load_worker(tmp)
         fake_ok = run(worker, "FakeServer")
+        print("Pinned runtime + upstream lab integration", flush=True)
+        tests = Path(tmp) / "water_worker/tests"
+        subprocess.run([sys.executable, "-m", "pytest", "-v", "--tb=short", "--disable-warnings",
+                        str(tests / "test_runtime.py"), str(tests / "lab_check.py")],
+                       cwd=ROOT.parents[1], check=True)
         with private_cluster() as socket:
             connect = partial(psycopg.connect, host=socket, hostaddr="", port=5432,
                               user="h4", dbname="postgres", autocommit=True)

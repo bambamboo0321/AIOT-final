@@ -58,21 +58,31 @@ python3 build.py
 node verify.cjs
 ```
 
-## Worker 相容性驗證（2026-12-16）
+## Discord 私訊模擬與 Worker 相容性（2026-12-16）
 
-[逐項輸出](worker-results.txt) 使用 [Worker f186359](https://github.com/bambamboo0321/AIOT-final/tree/f186359caa0c9a5948b96cad1cb3340173655bd9/hardware/water_worker) 的同一套 12 個情境。FakeServer 通過 12/12，FastAPI TestClient 搭配暫存 PostgreSQL 通過 12/12。另跑 H4 自有測試 20/20 通過，1 項 Starlette／AnyIO 棄用警告。
-
-安裝本頁開頭的依賴後，在 repo 根目錄執行以下指令。若本機已有指定 commit，可略過 fetch。腳本從 Git 讀取固定版本到暫存目錄，無須切換分支。
+在 repo 根目錄依本頁開頭安裝測試依賴後執行。已取得指定 Worker 提交時可略過 fetch。最後一行需將路徑換成本機 PostgREST 執行檔，並確保可載入 libpq。
 
 ```sh
+.venv/bin/python -m experiments.h4_v2.discord_sim
 git fetch origin feat/h4-water-worker
 .venv/bin/python -m experiments.h4_v2.worker_compat
-.venv/bin/python -m pytest -q experiments/h4_v2
+POSTGREST_BIN=/path/to/postgrest .venv/bin/python -m pytest -v --tb=short experiments/h4_v2
 ```
 
-第二輪只替換測試中的 FakeServer 建構方式，保留原 Worker 狀態機與斷言。Bridge 將 U1–U3 映射至 T1–T3，將事件代號換成 UUID，透過本機 API 執行切換及量測，再查詢紀錄與通知佇列。跨日、基準遺失、解除綁定由測試直接在暫存庫模擬。這些測試不驗證正式排程、網路、Discord 送達或 GPIO。
+### 示範流程
 
-**尚待對齊**　FakeServer 將差值四捨五入到小數兩位後檢查 10 g 下限，未設上限。H4 直接以原始差值 ≥ 10 g 判斷，亦無上限。這 12 個情境未涵蓋 9.999 g 等近門檻的小數差異。
+1. T1 在 14:02 拿起 450 g 的杯子。模擬時鐘前進十分鐘，T1 收到「還在使用／取消這次」，選擇繼續。
+2. 14:13 T2 換成自己，T1 收到換人者、時間和暫停事件 ID。T2 的 600 g 只作自己的基準。
+3. 15:10 T1 換回，T2 收到通知。T1 放回 300 g，只有 T1 收到 150 mL 待確認私訊。程式模擬本人確認並印出 confirmed。
+
+展示採用合成 Discord ID，畫面只印末三碼。它會自動模擬按鈕，不需輸入 Token。Receiver 模擬讀取 h4_lab.outbox，Worker 確認私訊模擬從 pending 紀錄取得收件人，以 record_id 去重。點擊僅信任模擬的互動發送者，互動 ID 以 UUID5 重送。換人後舊提醒按鈕失效，未送達的過期提醒會略過。此處的訊息去重只保證在同一個記憶體收件匣有效。沒有驗證真實 Discord 簽章、網路送達、程序重啟或正式排程。
+
+### 本機結果
+
+- [完整回歸輸出](discord-results.txt) 共 87 項通過，含 9 項 Discord 模擬、1 項包裝整套 Worker RPC 情境的測試，以及 1 項實際 Worker 經 PostgREST 恢復量測的測試。沒有跳過，另有一項 Starlette／AnyIO 棄用警告。涵蓋傳送前斷線、已送達但回執遺失、超時提醒、他人操作、按鈕重送、拒絕與補水。
+- [Worker 逐項結果](worker-results.txt) 採用 [97dce67](https://github.com/bambamboo0321/AIOT-final/tree/97dce67456189cf6ef0893fee63bc80e3e6025aa/hardware/water_worker) 原有 14 個 FSM 情境。FakeServer、本機實驗 FastAPI＋PostgreSQL、FastAPI＋PostgREST 16.8＋PostgreSQL 各通過 14/14。三輪使用同一組案例，不能加總為不同測試。新版已驗證 9.999 g 不記、10 g 記錄與 600 g 無上限。
+- 另跑上游 test_runtime.py 和 lab_check.py，16/16 通過。新增的 RPC 測試使用 Worker 真實用戶端與磁碟佇列，模擬換回 T1 後斷線、重啟與重送。只產生一筆 150 mL pending 和一則給 T1 的模擬私訊。此案例包含在上述 87 項內。
+- 只從 Git 取出固定提交的 FSM、FakeServer、執行模組和測試到暫存目錄。後兩輪替換 FakeServer 的建構方式，保留原狀態機和斷言。轉接器把測試代號映射到 UUID，使用本機時間，並在暫存庫模擬跨日、基準遺失和解除綁定。未測 GPIO、真實網路 Worker 或正式 Supabase。未提供 POSTGREST_BIN 時會跳過三項 HTTP 整合測試。
 
 ## App／Discord 共用切換與狀態（2026-12-16 本機提案）
 
@@ -137,6 +147,6 @@ curl -s -b "si_session=$T1" "$base/app/api/scales/status?device_id=water_scale_0
 POSTGREST_BIN=/path/to/postgrest .venv/bin/python -m pytest -v --tb=short experiments/h4_v2
 ```
 
-未指定執行檔會跳過 HTTP 整合案例，不能當作完整驗收。這次 76 項全通過，含 14 項 test_postgrest.py 測試，1 項 Starlette／AnyIO 棄用警告。這組測試用 legacy_fixture.sql 模擬既有資料表與角色，套用待審 migration，使用非超級使用者切至 service_role。PostgREST 只聽 loopback，資料庫只聽私有 Unix socket。本機 gateway 模擬 Supabase 的路徑前綴與 apikey 轉角色，HTTP 測試使用實際 app.db_request，依序驗證四個換人／查詢和五個感測端點。新 RPC 從拿起觀測時間 observed_at 起算十分鐘。
+未指定執行檔會跳過 HTTP 整合案例，不能當作完整驗收。前一輪 76 項全通過，含 14 項 test_postgrest.py 測試，1 項 Starlette／AnyIO 棄用警告。這組測試用 legacy_fixture.sql 模擬既有資料表與角色，套用待審 migration，使用非超級使用者切至 service_role。PostgREST 只聽 loopback，資料庫只聽私有 Unix socket。本機 gateway 模擬 Supabase 的路徑前綴與 apikey 轉角色，HTTP 測試使用實際 app.db_request，依序驗證四個換人／查詢和五個感測端點。新 RPC 從拿起觀測時間 observed_at 起算十分鐘。
 
 未連正式 Supabase、Pi 或 Discord，未建置 Docker 映像。上線前仍需驗證正式 DDL、既有權限、代理、排程與通知送達。
