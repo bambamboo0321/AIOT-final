@@ -16,11 +16,11 @@
 
 ## Food (MVP)
 
-先選食物 → Tare → 放置待秤食物 → 取得穩定淨重 → FastAPI 計算營養 → 使用者確認。便當混合餐若無可靠淨重，改用有來源、明確標為估算的餐點參考份量，不當成實測。
+流程與 API 見 [Food Contract](food.md)（吃前記錄 → 吃後記錄 → 標記食物；`docs/team/h4-decisions.md`「食物秤流程」）。
 
 ## User Switching
 
-詳細提案見 [H4 Session 草案](h4-session.md)，包括登入 session 與量測 session 的區別、切換為自己、量測中立即切換、水秤事件暫停與恢復；食物秤 D3 待決。
+詳細提案見 [H4 Session 草案](h4-session.md)，包括登入 session 與量測 session 的區別、切換為自己、量測中立即切換、水秤事件暫停與恢復；食物秤 D3 已由「食物秤流程」取代，見 [Food Contract](food.md)。
 
 - 切換需在後端以原子方式更新共用 session/version；兩台秤不得出現不同 active user。
 - 事件以開始時的 session/version 固定歸屬；換人時保留原主人與拿起前重量，隔離跨版本讀值。
