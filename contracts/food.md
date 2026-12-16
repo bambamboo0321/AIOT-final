@@ -1,6 +1,6 @@
 # Contract — 食物秤與飲食紀錄（Food）
 
-> Draft v0.2｜2026-12-16｜`pi-an`（H3）與 Claude｜實作：`backend/api/food.py`（第一階段：吃前、吃後、查詢、取消、逾期）＋`database/migrations/20261217_food_rpc.sql`；食物秤 Worker（PR #17，已合併）
+> Draft v0.2｜2026-12-16｜`pi-an`（H3）與 Claude｜實作：`backend/api/food.py`（第一、二階段：吃前、吃後、查詢、取消、逾期、搜尋、標記、AI 估算、容器種類、補記）＋`database/migrations/20261217_food_rpc.sql`、`20261218_food_tagging.sql`；食物秤 Worker（PR #17，已合併）
 > 依據（以這些為準，本檔只補介面細節）：
 > - 流程：[`docs/team/h4-decisions.md`「食物秤流程」](../docs/team/h4-decisions.md)（`pi`，2026-12-16，取代 H4 D3）
 > - 畫面與 API 清單：[`docs/plans/web-food-ui.md`](../docs/plans/web-food-ui.md)
@@ -126,7 +126,7 @@ Supabase：food_records、food_catalog、food_ai_estimates、food_container_type
 
 - `state` 必填：`raw`（生）／`cooked`（熟）／`dried`（乾燥）／`na`（不適用，例如飲料、便當）；後端組成 `樹豆（乾燥）` 再呼叫 `estimate_per_100g`。
 - 回 200：`{"estimate_id", "name", "per_100g": {kcal, protein_g, fat_g, carb_g}, "confidence", "needs_review", "model", "prompt_version"}`。
-- `EstimateRejected` → 422 `ESTIMATE_REJECTED`，帶 `reason`（如 `NOT_RECOGNIZED`、`ENERGY_INCONSISTENT`、酒類被擋）；App 改走手動輸入。
+- `EstimateRejected` → 422 `{"detail": "ESTIMATE_REJECTED", "reason": "…"}`（`reason` 如 如 `NOT_RECOGNIZED`、`ENERGY_INCONSISTENT`、酒類被擋；`UPSTREAM_*`（Groq 連不上、429、金鑰錯）和沒設 `GROQ_API_KEY` 改回 503 `ESTIMATE_UNAVAILABLE`，不透露原因）；App 改走手動輸入。名稱經 NFKC 正規化（全形括號會變半形）。
 - 結果存進 `food_ai_estimates`（主鍵 = 模組的快取鍵 `prompt_version:model:name`），同一名稱不再呼叫 Groq。
 - `GROQ_API_KEY` 由 `pi` 放在 Pi 的 secrets，不進程式碼或 GitHub。
 
@@ -139,7 +139,7 @@ Supabase：food_records、food_catalog、food_ai_estimates、food_container_type
 | `method` | `value` | `eaten_g` | `eaten_basis` |
 |---|---|---|---|
 | `container_type` | `container_type_id` | `before_g − 參考容器重量`（視為吃完） | `container_type`（顯示「估算」） |
-| `container_weight` | 容器重量 g（0 < 值 < `before_g`） | `before_g − value` | `container_weight`（估算） |
+| `container_weight` | 容器重量 g（0 < 值 ≤ `before_g`；等於時 `eaten_g` = 0） | `before_g − value` | `container_weight`（估算） |
 | `ignore_container` | — | `before_g` | `ignore_container`（估算） |
 | `eaten_g` | 吃掉的量 g（0 ≤ 值 ≤ `FOOD_MAX_EATEN_G`） | `value` | `manual`（顯示「手動」） |
 
@@ -253,7 +253,7 @@ Supabase：food_records、food_catalog、food_ai_estimates、food_container_type
 | 422 | `SCALE_EMPTY` | 秤上沒有東西 | 放上食物 |
 | 422 | `AFTER_GT_BEFORE` | 吃後 > 吃前 | 請確認是同一份 |
 | 422 | `NEGATIVE_AMOUNT` | 補記算出負值 | 檢查容器重量 |
-| 422 | `FOOD_NOT_FOUND` | `food_id`／`ai_estimate_id` 不存在 | 重新搜尋 |
+| 422 | `FOOD_NOT_FOUND` | `food_id`／`ai_estimate_id`／`container_type_id` 不存在 | 重新搜尋 |
 | 422 | `ESTIMATE_REJECTED` | AI 估算被擋下（帶 `reason`） | 手動輸入 |
 | 422 | `VALIDATION_ERROR` | 欄位格式錯誤 | — |
 | 503 | `SCALE_OFFLINE` | 讀值超過 `FOOD_READING_MAX_AGE_S` 秒沒更新 | 檢查食物秤 |

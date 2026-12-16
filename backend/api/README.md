@@ -74,7 +74,7 @@
 
 ## 飲食紀錄路由（`food.py`，pi-an）
 
-`H4_ENABLED=true` 且 `FOOD_ENABLED=true` 時掛載（必須先套用 `database/migrations/20261217_food_records.sql`、`20261217_food_rpc.sql`）：`POST /app/api/food/records`（吃前）、`POST /app/api/food/records/{id}/after`（吃後）、`DELETE /app/api/food/records/{id}`（取消），三個寫入都需要 Origin；`GET /app/api/food/records/{id}`、`GET /app/api/food/today`。重量取自 `live.py` 記憶體中 `food_scale_01` 的最新讀值，綁定者由 `h4_status` 決定，前端只送 `request_id`。規格見 `contracts/food.md`。可調參數：`FOOD_READING_MAX_AGE_S`（2）、`FOOD_EMPTY_G`（5）、`FOOD_AFTER_DEADLINE_LOCAL`（04:00）、`FOOD_PENDING_DAYS`（7）。測試：`.venv/bin/python -m pytest -v backend/api/tests/test_food_api.py`（臨時 PostgreSQL，不連正式庫）。
+`H4_ENABLED=true` 且 `FOOD_ENABLED=true` 時掛載（必須先套用 `database/migrations/20261217_food_records.sql`、`20261217_food_rpc.sql`、`20261218_food_tagging.sql`）：`POST /app/api/food/records`（吃前）、`POST /app/api/food/records/{id}/after`（吃後）、`DELETE /app/api/food/records/{id}`（取消），三個寫入都需要 Origin；`GET /app/api/food/records/{id}`、`GET /app/api/food/today`。第二階段：`GET /search`、`GET /container-types`、`PUT`／`DELETE /records/{id}/food`（標記）、`POST /ai-estimate`（需要 `GROQ_API_KEY`，由 pi 放在 Pi 的 secrets）、`POST /records/{id}/complete-manually`（補記）。重量取自 `live.py` 記憶體中 `food_scale_01` 的最新讀值，綁定者由 `h4_status` 決定，前端只送 `request_id`。規格見 `contracts/food.md`。可調參數：`FOOD_READING_MAX_AGE_S`（2）、`FOOD_EMPTY_G`（5）、`FOOD_AFTER_DEADLINE_LOCAL`（04:00）、`FOOD_PENDING_DAYS`（7）、`FOOD_MAX_EATEN_G`（5000）。測試：`.venv/bin/python -m pytest -v backend/api/tests/test_food_api.py`（臨時 PostgreSQL，不連正式庫）。
 
 ## 已知事項
 
