@@ -29,27 +29,27 @@
 
 | # | 要求 | 類別 | 狀態 |
 |---|---|---|---|
-| 1 | 差值 ≥ 10 g 才建紀錄，拿掉 500 上限 | 修改 | ⬜ |
-| 2 | Sensor Key 錯誤回 403（原 401） | 修改 | ⬜ |
-| 3 | 改用 PostgREST 呼叫 RPC（正式 api 只有 Supabase REST，沒有資料庫密碼） | 上線需要 | ⬜ |
-| 4 | 附 migration（`database/migrations/`），只 GRANT RPC 需要的，不要 DELETE／TRUNCATE | 上線需要 | ⬜ |
-| 5 | 「換成我」API：actor 由伺服器決定（app_users.id），寫進 `contracts/h4-session.md` | 上線需要 | ⬜ |
-| 6 | 「秤現在是誰的」唯讀 RPC：輸入 device_id，回傳 owner app_users.id 與 session 狀態（Web App 即時重量卡片用） | 上線需要 | ⬜ |
+| 1 | 差值 ≥ 10 g 才建紀錄，拿掉 500 上限 | 修改 | ✅ 12/16 `7a85e0a`：complete 與恢復都用原始差值 ≥ 10 g，`limits` 表移除 |
+| 2 | Sensor Key 錯誤回 403（原 401） | 修改 | ✅ 12/16 `7a85e0a`：五個 sensor 端點缺漏／空值／錯誤皆 403 |
+| 3 | 改用 PostgREST 呼叫 RPC（正式 api 只有 Supabase REST，沒有資料庫密碼） | 上線需要 | 🟡 12/16 只寫進 `contracts/h4-scales.md` 的接法建議，未實作。資料表原則已定（`h4-decisions.md`「H4 介面決定」g），可開始做 |
+| 4 | 附 migration（`database/migrations/`），只 GRANT RPC 需要的，不要 DELETE／TRUNCATE | 上線需要 | 🟡 12/16 權限方案已寫進 `h4-scales.md`，尚無 migration 檔；PR 需附正式欄位對應表 |
+| 5 | 「換成我」API：actor 由伺服器決定（app_users.id），寫進 `contracts/h4-session.md` | 上線需要 | 🟡 12/16 本機已做（Web 取簽章 uid、不回退 did；Discord 經 Receiver），寫在 `contracts/h4-scales.md`。12/16 pi 確認路徑；待改：`owner` 回 app_users.id＋顯示名稱、Origin 改比對設定值（`h4-decisions.md`「H4 介面決定」a、f） |
+| 6 | 「秤現在是誰的」唯讀 RPC：輸入 device_id，回傳 owner app_users.id 與 session 狀態（Web App 即時重量卡片用） | 上線需要 | ⬜ 12/16 誤解為「食物秤白名單」。改為併入查詢 API：加 `device_id`、只讀不鎖列（`h4-decisions.md`「H4 介面決定」b），待通知 |
 
-不用做：食物秤白名單（等 D3）；不要動現行 `/internal/sensor/water-event-for-discord`。
+不用做：食物秤事件（食物秤只共用綁定，見 `h4-decisions.md`「食物秤流程」）；不要動現行 `/internal/sensor/water-event-for-discord`。
 
 ### pi-an — H3 待辦
 
 | # | 要求 | 狀態 |
 |---|---|---|
-| 0 | 登入 Web App（https://smartintake.bambamboo.xyz）完成註冊 | ⬜ |
-| 1 | 決定 D3：歸零後多久算失敗；被換人時暫停或取消 | ⬜ |
-| 2 | 讀 `contracts/h4-session.md` 與決議：開始秤之前先向 API 登記取得 session（會改 `food_scale.py`） | ⬜ |
-| 3 | 把 main 合併進 `feat/h3-second-scale`，unittest 全過 | ⬜ |
-| 4 | pi-57 API 出來後接上：開始秤 → 登記 → 完成 → 送出 | ⬜ |
-| 5 | Web App 飲食頁需要：食品資料庫、食物紀錄、即時淨重（`H3-pi-an.md` §8、`scale-live.md` kind=food） | ⬜ |
-| 6 | E1 食物秤精度：4–5 個已知重量，每個 5 次，MAE／RMSE／最大誤差，原始資料 `/srv/smartintake/shared/h3/` | ⬜ |
-| 7 | 校正砝碼 233.5 g 或 233.7 g，實測確認 | ⬜ |
+| 0 | 登入 Web App（https://smartintake.bambamboo.xyz）完成註冊 | 🟡 12/16 回報 Discord `/water today` 已註冊；Web App 登入未明說 |
+| 1 | 決定 D3：歸零後多久算失敗；被換人時暫停或取消 | ✅ 12/16 pi 定案：改為「吃前記錄／吃後記錄」流程，取代 D3（`h4-decisions.md`「食物秤流程」），待通知 |
+| 2 | 讀 `contracts/h4-session.md` 與決議：開始秤之前先向 API 登記取得 session（會改 `food_scale.py`） | ⬜ 12/16 改內容：不登記事件；按「記錄」時後端確認登入者＝目前綁定者，取即時穩定讀值（`food-live`），待通知 |
+| 3 | 把 main 合併進 `feat/h3-second-scale`，unittest 全過 | ✅ 12/15 `cbbc64a`；12/16 本對話在 `cbbc64a` 實跑 31 個 unittest 通過（之後 main 有新 commit，PR 仍無衝突） |
+| 4 | pi-57 API 出來後接上：開始秤 → 登記 → 完成 → 送出 | ⬜ 12/16 改為：接 pi-57 的綁定查詢 → 吃前記錄 → 吃後記錄 → 標記食物；等 pi-57 正式 API |
+| 5 | Web App 飲食頁需要：食品資料庫、食物紀錄、即時淨重（`H3-pi-an.md` §8、`scale-live.md` kind=food） | 🟡 12/16 食品資料庫建表 SQL＋匯入腳本（2,213 種）與 `contracts/food.md` 只在本機，尚未 push；Supabase Developer 權限已給，將以 PR 送審 |
+| 6 | E1 食物秤精度：4–5 個已知重量，每個 5 次，MAE／RMSE／最大誤差，原始資料 `/srv/smartintake/shared/h3/` | 🟡 12/16 腳本完成（本機分支，未 push），未實測：缺以其他可信秤確認過的參考物品 |
+| 7 | 校正砝碼 233.5 g 或 233.7 g，實測確認 | ✅ 12/16 pi：差 0.2 g 在可接受的 1 g 內，不需再確認（E1 仍要量，參考物可用砝碼與硬幣） |
 
 PR #2（H3）已看過：GPIO guard 擋 5/6、測試完整 👍。
 
@@ -60,3 +60,10 @@ PR #2（H3）已看過：GPIO guard 擋 5/6、測試完整 👍。
 - 不要求、也不接受把 Key／Token／密碼貼進 PR 或聊天。
 - 寫給組員的訊息：不寫日期時程，依優先順序列出，「做完一項就推上來」。
 - 每次審查或組員回報後，更新本檔第 3 節的狀態欄（✅／🟡／⬜）並註明日期。
+
+### 審查流程（pi 同意，2026-12-16）
+
+1. 收到組員新 commit 或回報 → 審查（標明 commit、有沒有實際跑測試）。
+2. 回報給 `pi` 分兩段：先列「可以直接決定或建議的」，「需要討論的」放最後。
+3. 討論有結果 → 更新本檔第 3 節狀態，需要時草擬給組員的訊息。
+4. `pi` 看過內容後才 commit／push；GitHub 留言同樣先給 `pi` 確認。討論結果即視為確認，不再重複詢問。
