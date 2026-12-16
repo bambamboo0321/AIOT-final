@@ -35,3 +35,8 @@
 每人在 [`docs/status/`](../status/README.md) 維護自己的狀態檔（可直接 commit 到 `main`）；開工前執行 `scripts/team-status.sh` 查看其他人的狀況。
 
 測試結果、問題與阻塞，請以 GitHub Issue 回報（標題以任務編號開頭，例如 `[H3] hx711_raw 讀值逾時`），或直接告知 `pi`。附上的輸出請先移除任何長字串金鑰。
+
+## 追蹤與決議
+
+- [`h4-decisions.md`](h4-decisions.md)：H4 換人決議與 Worker API 介面（以此為準）
+- [`tracking.md`](tracking.md)：已送出給組員的要求與 PR 審查狀態
