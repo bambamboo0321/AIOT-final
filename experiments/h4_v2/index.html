@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="zh-Hant">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SmartIntake · H4 v0.2 雙秤換人展示</title>
+<style>
+*{box-sizing:border-box}
+:root{--blue:#214fc3;--rule:#d4d6d8;--ink:#1e2228;--mono:"SFMono-Regular",Menlo,monospace}
+body{margin:0;color:var(--ink);background:#fcfcfa;font:16px/1.55 "PingFang TC",system-ui,sans-serif}
+main{max-width:1100px;margin:auto;padding:20px 4vw}
+header,.row,footer,.intro{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header{padding-bottom:14px;border-bottom:2px solid var(--ink)}
+header b{font:700 21px Arial,sans-serif;letter-spacing:-.7px}
+header b:before{display:inline-block;content:"";width:23px;height:18px;background:repeating-linear-gradient(90deg,var(--blue) 0 4px,transparent 4px 7px);transform:skew(-18deg);vertical-align:-1px;margin-right:8px}
+header small{margin-left:17px;letter-spacing:0;font-weight:500}
+small,footer{font:14px/1.5 "PingFang TC",system-ui,sans-serif;color:#626973}
+button,input{font:inherit;border:1px solid #abb0b7;border-radius:3px;padding:9px 15px;background:transparent;color:inherit}
+button{cursor:pointer;font-weight:550}button:hover{background:#eceef1}button:disabled{opacity:.6;cursor:wait}
+#reset{font-size:14px;padding:5px 0;border:0;background:none;text-decoration:underline;text-underline-offset:4px}
+.intro{padding:24px 0;flex-wrap:nowrap;align-items:baseline}
+#bar{font:16px var(--mono);color:var(--blue);flex:none}
+.intro div{flex:1}
+h1{font-size:clamp(25px,3.2vw,34px);line-height:1.3;margin:0 0 7px;letter-spacing:-.5px}
+h2{font-size:17px;margin:0}
+p{margin:0;color:#505861}
+.grid{display:grid;grid-template-columns:43% 57%;border-block:1px solid var(--ink)}
+article,section{min-width:0;padding:20px 0}
+article{padding-right:32px;border-right:1px solid var(--rule)}
+section{padding-left:32px;display:flex;flex-direction:column}
+.instrument{display:flex;align-items:center;justify-content:space-evenly;background-color:#f0f3f7;background-image:radial-gradient(#c9d0dc .7px,transparent .8px);background-size:12px 12px;margin:16px 0;min-height:190px}
+svg{width:49%;max-height:180px}
+#weight{font:600 clamp(23px,3vw,34px) var(--mono);letter-spacing:-1px;color:var(--blue)}
+#weight small{display:block;margin-bottom:6px;letter-spacing:0}
+.line{padding:10px 0;border-top:1px solid var(--rule)}
+.line b,#user,time,#version{font:500 14px var(--mono)}
+#user,#status{color:var(--blue);font-weight:600}
+#status.amber{color:#a6500b}
+#math{padding:20px 0;font:500 clamp(21px,3vw,31px)/1.35 var(--mono);letter-spacing:-1px}
+#math small{display:block;margin-top:6px;letter-spacing:0}
+#actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:auto;padding-top:12px}
+#next{background:var(--blue);border-color:transparent;color:white;padding:11px 21px}
+#next:hover{background:#133892}input{width:92px;padding:5px 10px}
+aside{padding:18px 0}
+#messages{margin-top:9px;font-size:15px;color:#505861;min-height:46px}
+time{color:#626973;margin-right:18px}
+footer{border-top:1px solid var(--rule);padding-top:13px;font-size:13px}
+#error{color:#a13a23}
+[hidden]{display:none!important}
+@media(max-width:720px){
+main{padding:14px 18px}header small{display:block;margin:5px 0 0;font-size:13px}
+.intro{padding:17px 0;display:block}#bar{display:block;font-size:13px;margin-bottom:6px}
+.grid{display:block}article,section{border:none;padding:14px 0}section{border-top:1px solid var(--ink)}
+.instrument{min-height:108px;margin:10px 0}svg{height:108px}
+#math{padding:12px 0}.line{padding:7px 0}.row{gap:5px}p{font-size:15px}
+#next{flex:1;padding:11px 8px}#messages{font-size:14px}time{margin-right:9px}
+}
+</style>
+<main>
+<header><b>SmartIntake<small>H4 v0.2　雙秤使用者切換</small></b><button id="reset">重新開始</button></header>
+<div class="intro" aria-live="polite"><span id="bar"></span><div><h1 id="title">讀取本機資料中…</h1><p id="note"></p></div></div>
+<div class="grid" hidden id="panel">
+<article>
+<div class="row"><h2>飲水秤 A</h2><span id="user"></span></div>
+<div class="instrument">
+<svg viewBox="45 0 210 180" aria-label="飲水秤與杯子" role="img" stroke="#242c3c" fill="#fcfcfa" stroke-width="2" stroke-linejoin="round">
+<path d="M58 159H242" stroke="#a5adbd"/>
+<path d="M75 150v8h18v-8m115 0v8h18v-8" fill="#242c3c"/>
+<path d="M67 127h166l6 24H61Z"/>
+<rect x="71" y="119" width="158" height="8" rx="2"/>
+<path d="M78 124H222" stroke="#a5adbd"/>
+<rect x="124" y="133" width="52" height="12" fill="#dce6f9"/>
+<path d="M132 139h36" stroke="#214fc3"/>
+<circle cx="215" cy="139" r="4"/>
+<g id="cup">
+<path d="M194 31h15c34 0 25 60-22 60l1-9c34 0 41-42 19-42h-14Z"/>
+<path d="M100 12h100l-11 98q-1 8-10 8h-58q-9 0-10-8Z"/>
+<path id="water" stroke="none" fill="#8aafff"/>
+<path d="M110 31h15m-14 13h8m-7 13h15m-13 13h8m-7 13h15m-14 13h8" stroke-width="1.5"/>
+<path d="M100 17h100" stroke-width="1"/>
+</g></svg>
+<div id="weight"></div></div>
+<div class="row line"><small>目前基準</small><b id="base"></b></div>
+<div class="row line"><small>食物秤 B 綁定</small><b id="food"></b></div>
+</article>
+<section>
+<div class="row"><h2>飲水事件</h2><span class="tag" id="status"></span></div>
+<div id="math"></div>
+<div class="row line"><small>事件編號</small><b id="eid"></b></div>
+<div class="row line"><small>事件歸屬</small><b id="owner"></b></div>
+<div class="row line"><small>已確認飲水量</small><b id="total"></b></div>
+<label id="custom" hidden>放回重量　<input type="number" required id="grams" min="1" max="10000" value="300"> g</label>
+<div id="actions"><button id="next"></button><button id="reject" hidden>T1 拒絕</button></div>
+</section></div>
+<div role="alert" id="error"></div>
+<aside><div class="row"><h2>換人通知</h2><small>本機紀錄，未傳送至 Discord</small></div><div id="messages"></div></aside>
+<footer>模擬秤重　/　本機 PostgreSQL <span id="version"></span></footer>
+</main>
+<script>
+const $=id=>document.getElementById(id)
+const put=(id,value)=>$(id).textContent=value
+const sensor='/internal/sensor/', device='water_scale_01'
+const uuid=()=>crypto.randomUUID()
+const steps=[
+ ['T1 的杯子已放穩','兩台秤都由 T1 使用。拿起杯子後，這次量測就歸 T1。','T1 拿起杯子'],
+ ['T1 正在量測','杯子還沒放回。讓 T2 接手，看看這筆量測歸誰。','T2 切換為自己'],
+ ['T2 接手，T1 的事件暫停','兩台秤已切換為 T2。T1 的杯子已拿走，下一個穩定讀值只用來設定 T2 的基準。','T2 放上 620 g 的杯子'],
+ ['T2 已建立自己的基準','620 g 屬於 T2，不會用來計算 T1 的飲水量。現在讓 T1 換回來。','T1 切換為自己'],
+ ['T1 已換回，舊杯還在秤上','先移走 T2 的杯子。這次拿起不會產生新的飲水事件。','拿走 T2 的杯子'],
+ ['等待 T1 放回杯子','第一個穩定讀值會恢復原事件，並成為新基準。可改成 450 g 或更高，示範補水時不建紀錄。','T1 放回杯子'],
+ ['量測已恢復，等 T1 確認','重量下降不一定代表喝水。只有原主人確認後，這筆才會計入飲水量。','T1 確認飲水'],
+ ['示範完成','請核對原事件編號、主人與新基準。','再示範一次']
+]
+async function request(path,body,headers={}){
+ const response=await fetch(path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json',...headers},body:JSON.stringify(body),cache:'no-store'})
+ const data=await response.json()
+ if(!response.ok)throw Error(JSON.stringify(data.detail))
+ return data
+}
+let step,station,eventRow,busy=false
+function render({station:s,events,notices}){
+ station=s
+ const e=eventRow=events[0], removed=localStorage.getItem('h4-removed')===s.session_id
+ if(events.length>1||e?.state==='incomplete')throw Error('場景已變更，請從頭示範')
+ step=!e?0:e.state==='collecting'?1:e.state==='suspended'?
+   (s.owner==='T2'?(s.baseline==null?2:3):(removed?5:4)):e.status==='pending'?6:7
+ let [title,note,next]=steps[step]
+ const confirmed=e?.status==='confirmed', refill=e?.after_g!=null&&Number(e.before_g)<=Number(e.after_g)
+ if(step===7){
+   title=confirmed?'T1 已確認 '+e.ml+' mL':e.status==='rejected'?'T1 已拒絕這筆紀錄':refill?'重量未減少，沒有建立紀錄':'差值超出範圍，沒有建立紀錄'
+   note='新基準為 '+s.baseline+' g。'+(confirmed?'飲水量只計入 T1，T2 沒有新增紀錄。':'本次不計入飲水量。')
+ }
+ put('title',title);put('note',note);put('next',next+'　→')
+ put('bar','0'+(step+1)+' / 08')
+ put('version','共用版本 v'+s.version)
+ put('user',s.owner+' · v'+s.version);put('food',s.owner+' · v'+s.version)
+ put('base',s.baseline!=null?s.baseline+' g':step===1?'量測中':'等待穩定讀值')
+ const weight=step===4?620:s.baseline
+ $('cup').style.visibility=weight==null?'hidden':'visible'
+ const y=Math.max(23,105-Number(weight)*.125)
+ $('water').setAttribute('d','M'+(105+y*.11)+' '+y+' q20 -5 43 0 t'+(47-y*.22)+' 0 L184 108 Q184 113 177 113 H123 Q116 113 116 108Z')
+ put('weight',weight==null?'空秤':weight+' g')
+ const caption=document.createElement('small')
+ caption.textContent=step===4?'T2 的舊杯':'秤面讀值'
+ $('weight').prepend(caption)
+ put('status',({collecting:'量測中',suspended:'已暫停',pending:'待確認',confirmed:'已確認',rejected:'已拒絕',completed:'未建紀錄'})[e?.status||e?.state]||'尚未開始')
+ $('status').classList.toggle('amber',step>=2&&step<=6)
+ put('math',e?.after_g!=null?e.before_g+' − '+e.after_g+' g'+(e.ml?' = '+e.ml+' mL':''):e?e.before_g+' g − …':'450 g')
+ const sub=document.createElement('small')
+ sub.textContent=['起始基準','已保存拿起前的重量','保留原重量，等待 T1 換回','T2 的讀值不參與計算','等待移走舊杯','等待原主人的穩定讀值','尚未計入飲水量',confirmed?'已記入 T1':'不計入飲水量'][step]
+ $('math').append(sub)
+ put('eid',e?'#'+e.id.slice(0,8):'—');put('owner',e?e.owner+' · v'+e.origin_version:'—')
+ put('total','T1　'+(confirmed?e.ml:0)+' mL　 /　T2　0 mL')
+ $('custom').hidden=step!==5;$('reject').hidden=step!==6
+ put('messages',notices.length?'':'目前沒有換人通知')
+ for(const n of notices){
+   const line=document.createElement('div'),time=document.createElement('time')
+   time.textContent=n.sent
+   line.append(time,'通知 '+n.recipient+'　'+n.new_owner+' 已接手雙秤'+(n.event_id?'，事件 #'+n.event_id.slice(0,8)+' 已暫停。':'。'))
+   $('messages').append(line)
+ }
+ $('panel').hidden=false
+ document.body.dataset.step=step
+}
+async function act(action){
+ if(busy)return
+ busy=true;put('error','')
+ document.querySelectorAll('button').forEach(b=>b.disabled=true)
+ try{
+   if(action==='reset'||step===7){
+     $('grams').value=300
+     return render(await request('/demo/reset',{}, {'X-Demo':'restart'}))
+   }
+   const worker={'X-SmartIntake-Sensor-Key':'demo-worker'}
+   const sample={observed_at:new Date().toISOString(),expected_version:station.version}
+   const command=(who,action,extra)=>request('/h4',{request_id:uuid(),action,...extra},{Authorization:'Bearer demo-'+who})
+   if(step===0)await request(sensor+'events/start',{...sample,event_id:uuid(),device_id:device,event_type:'drink_candidate',expected_session_id:station.session_id,weight_before_g:Number(station.baseline)},worker)
+   if(step===1||step===3)await command(step===1?'T2':'T1','switch',{version:station.version})
+   if(step===2||step===5){
+     if(step===5&&!$('grams').reportValidity())return
+     await request(sensor+'devices/'+device+'/baseline',{...sample,request_id:uuid(),weight_g:step===2?620:$('grams').valueAsNumber},worker)
+   }
+   if(step===4)localStorage.setItem('h4-removed',station.session_id)
+   if(step===6)await command(eventRow.owner,action==='reject'?'reject':'confirm',{event_id:eventRow.id})
+   render(await request('/demo/state'))
+ }catch(err){put('error','操作未完成，請重新整理或從頭示範。'+err.message)}
+ finally{busy=false;document.querySelectorAll('button').forEach(b=>b.disabled=false)}
+}
+for(const id of ['next','reject','reset'])$(id).onclick=()=>act(id)
+request('/demo/state').then(render).catch(err=>put('error',err.message))
+</script></html>
