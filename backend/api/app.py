@@ -874,7 +874,7 @@ def discord_water_statistics(data: DiscordUserInput):
 from webapp import create_router, mount_static, webapp_enabled
 
 if webapp_enabled():
-    app.include_router(create_router(
+    _webapp_router = create_router(
         get_or_create_discord_user=get_or_create_discord_user,
         db_request=db_request,
         get_current_water_goal=get_current_water_goal,
@@ -883,8 +883,19 @@ if webapp_enabled():
         DiscordUserInput=DiscordUserInput,
         WaterDecisionInput=WaterDecisionInput,
         tz=TZ,
-    ))
+    )
+    app.include_router(_webapp_router)
     print("Web App routes enabled: /app/api/*", flush=True)
+
+    # Live scale readings (display only), contracts/scale-live.md
+    from live import create_live_routers
+    _live_internal, _live_public = create_live_routers(
+        verify_sensor_key=verify_sensor_key,
+        current_user=_webapp_router.current_user,
+        db_request=db_request,
+    )
+    app.include_router(_live_internal)
+    app.include_router(_live_public)
     if os.environ.get("WEBAPP_STATIC_DIR"):
         mount_static(app, os.environ["WEBAPP_STATIC_DIR"])
 else:
