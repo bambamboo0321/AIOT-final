@@ -3,6 +3,7 @@ import { AuthError, getPending, getWaterToday, resolvePending } from "../api.js"
 import { ChatIcon } from "../icons.jsx";
 import AskAI from "../AskAI.jsx";
 import LiveScales from "../LiveScales.jsx";
+import ScaleOwner from "../ScaleOwner.jsx";
 import { ml, timeLabel, todayLabel } from "../format.js";
 
 const R = 46;
@@ -122,6 +123,7 @@ export default function Today({ onAuthLost }) {
         )}
       </section>
 
+      <ScaleOwner onAuthLost={onAuthLost} />
       <LiveScales />
 
       <section className="card stack-14">
