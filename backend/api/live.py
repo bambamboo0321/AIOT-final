@@ -36,6 +36,10 @@ STATE_LABELS = {
     "CUP_PRESENT": "杯子在秤上",
     "LIFTED": "拿起中",
     "SUSPENDED": "量測暫停中",
+    # food scale (hardware/smartintake_hw/live.py)
+    "EMPTY": "空秤",
+    "SETTLING": "等待穩定",
+    "LOADED": "秤上有東西",
 }
 
 
