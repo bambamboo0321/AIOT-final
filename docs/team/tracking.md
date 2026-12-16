@@ -50,7 +50,7 @@
 | B5 | 依新規則處理 #6／#7／#8 | ✅ 12/16 已關閉 |
 | B6 | binding 唯讀端點也接受 `food_scale_01`（新 migration PR）；優先於 B2 | ✅ 12/16 PR #19 合併、正式庫 migration 已套用、api 重建；Pi 上 food_scale_01 binding 200 |
 
-H4 已上線（12/16 21:24，`deploy/h4/README.md` B1–B5）；剩 B6 Worker 切換：交給 Worker 對話，先讀 `feat/h4-water-worker` 分支的 `hardware/water_worker/README.md`「B6 接手指南」（感測器已接好）。
+H4 已上線（12/16 21:24，`deploy/h4/README.md` B1–B5）；剩 B6 Worker 切換（12/16 22:04 因碰不到硬體回滾：舊 `smartintake-hx711` active，新 Worker disabled；回到硬體旁從步驟 1 繼續）：交給 Worker 對話，先讀 `feat/h4-water-worker` 分支的 `hardware/water_worker/README.md`「B6 接手指南」（感測器已接好）。
 水秤 Worker：✅ 12/16 `97dce67`（`feat/h4-water-worker`）接 pi-57 五個端點，對 `7b95da8` 本機 API 端對端 7 情境通過；接感測器與部署待正式 API 上線（交接見 `hardware/water_worker/README.md`）。pi-57 `252feb2` 另以本機 PostgREST 驗證此 Worker 與 Discord 通知模擬。
 
 pi 自己進行中（不交代）：E5 報告加食物 AI 估算、刪 Groq food-eval 金鑰；Supabase Developer 權限：pi-an、pi-57 皆於 12/16 開通（確切時間未記錄）；`feat/food-ai-estimate` 已審（`176c389`，20 項測試通過）並合併進 main（PR #13）。
@@ -85,6 +85,8 @@ pi 自己進行中（不交代）：E5 報告加食物 AI 估算、刪 Groq food
 12/16 PR #14 `food_catalog`（2,213 筆）已在 Supabase 建立並合併；待：`contracts/food.md` 依食物秤流程開 PR、舊 4 表 anon／authenticated 權限收回 PR。
 
 12/16 PR #15 `food.md` v0.2 已合併（F5 吃後截止改隔天 04:00）。待：`interactions.md` Food 改連 `food.md` 小 PR、權限收回 PR、food 三表 migration PR。PR #17 即時推送：等 pi-57 B6，用本機 API 測後合併；正式 sensor key 由 pi 在 Pi 設定，不給 pi-an。
+
+12/16 食物秤即時推送已上線：Pi `smartintake-food-live`（`~/smartintake/food-live`），手動測試 binding=3、送出 200；空秤 -6.9 g，零點待 pi-an 檢查。
 
 PR #2（H3）已看過：GPIO guard 擋 5/6、測試完整 👍。
 12/16 已合併 PR #2 進 main（`4bf6e33`）；合併前在 `cbbc64a`＋最新 main 本機實跑 31 個 unittest 通過。
