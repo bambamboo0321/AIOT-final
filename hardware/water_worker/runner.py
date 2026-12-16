@@ -119,6 +119,12 @@ class Worker:
         if item["kind"] == "start":
             # UNBOUND / VERSION_CONFLICT / NO_BASELINE: quarantine this lift.
             self.fsm.on_start_refused(item.get("event_id"))
+            if exc.code == "NO_BASELINE":
+                self.fsm.request_baseline()
+        if item["kind"] == "return":
+            # Cancelled from the reminder (EVENT_CONFLICT) or never started
+            # (NOT_FOUND): no record; the server's baseline is gone, so set a new one.
+            self.fsm.request_baseline()
         if item["kind"] == "baseline" and exc.code == "VERSION_CONFLICT":
             self.next_binding = 0.0
         self._note(f"{item['kind']}_refused", exc.code)

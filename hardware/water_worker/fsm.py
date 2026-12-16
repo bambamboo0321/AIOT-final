@@ -164,6 +164,21 @@ class WaterFSM:
         if self.event_id == event_id:
             self.registered = False
 
+    def request_baseline(self) -> None:
+        """The server has no baseline for this owner any more.
+
+        Happens when a return is refused (the event was cancelled from the
+        10-minute reminder, or its start never registered) or a start is
+        refused with NO_BASELINE. The server clears the baseline at start, so
+        without a new one every later lift would be refused. The next stable
+        cup placement becomes the new baseline.
+        """
+        if self.state in (NO_OWNER, IGNORE_NEXT_LIFT):
+            return
+        self._drop_event()
+        self.count = 0
+        self.state = NEED_BASELINE
+
     def _drop_event(self) -> None:
         self.event_id = None
         self.registered = False

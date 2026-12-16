@@ -172,3 +172,24 @@ def test_no_owner_records_nothing(lab):
     rig.poll()
     rig.feed(*CUP_ON, *LIFT, 300, 300, 300)
     assert rig.records(db) == [] and len(rig.worker.api) == 0
+
+
+def cancel(rig, who, event_id):
+    r = rig.http.post("/h4", headers={"Authorization": "Bearer " + who},
+                      json=dict(request_id=str(uuid4()), action="cancel", event_id=event_id))
+    assert r.status_code == 200, r.text
+
+
+def test_cancelled_by_reminder_button_then_next_drink_records(lab):
+    rig, db = lab
+    rig.switch("a"); rig.poll()
+    rig.feed(*CUP_ON, *LIFT)                       # T1 lifts at 450
+    event_id = rig.worker.fsm.event_id
+    cancel(rig, "a", event_id)                     # "取消這次" on the 10-minute reminder
+    rig.feed(300, 300, 300)                        # cup back: complete is refused
+    assert rig.records(db) == [] and rig.dms == []
+    assert len(rig.worker.api) == 0                # outbox not stuck
+    assert ("return_refused", "EVENT_CONFLICT") in rig.worker.events
+    rig.feed(300, 300, 300)                        # worker re-establishes the baseline
+    rig.feed(*LIFT, 200, 200, 200)                 # next drink is recorded normally
+    assert rig.records(db) == [("T1", 100, "pending")]

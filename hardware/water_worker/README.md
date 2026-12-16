@@ -28,9 +28,10 @@
 2. 動作轉成 API 請求放進 `data/api/pending/`，立刻嘗試送出。
 3. `complete` 回 `pending`、或 `baseline` 回 `resumed` → 確認私訊放進 `data/discord/pending/`，送給 API 回傳的 `recipient_discord_id`。
 4. `start` 被拒（`UNBOUND`／`VERSION_CONFLICT`／`NO_BASELINE`）→ 這次拿起隔離；之後的 `complete` 也會被拒，兩筆都留在 `dead/`。
-5. 換人通知、10 分鐘「還在用嗎」提醒：伺服器排入通知佇列，由 Discord Receiver 端發送（決定 d），**不在 Worker**。
+5. 換人通知、10 分鐘「還在用嗎」提醒：伺服器排入通知佇列，由 Discord Receiver 端發送（決定 d；PR #18），**不在 Worker**。
+6. 提醒按「取消這次」→ 事件 `cancelled`。放回時 `complete` 回 409 `EVENT_CONFLICT`：不建紀錄、移到 `dead/`、佇列繼續。伺服器在 `start` 時已清空基準，所以 Worker 回到 `NEED_BASELINE`，下一次穩定放杯送新基準，之後的喝水照常記錄（`return` 被拒、或 `start` 回 `NO_BASELINE` 時同樣處理）。
 
-## 端對端情境（lab_check.py，7/7 通過）
+## 端對端情境（lab_check.py，8/8 通過）
 
 | 情境 | 結果 |
 |---|---|
@@ -41,6 +42,7 @@
 | 離線時拿起，送達前有人換人 | start 回 `VERSION_CONFLICT`、complete 被拒，不建立紀錄、不送私訊 |
 | 400 → 390.001 g（9.999 g） | 不建紀錄；再降到 380.001 g → 10 ml |
 | 未綁定 | 不送任何請求 |
+| 拿起中按提醒的「取消這次」、放回 | 不建紀錄、outbox 不卡；重新取得基準後下一口 100 ml 正常記錄 |
 
 ## 測試
 
@@ -97,7 +99,7 @@ PYTHONPATH=<本 repo>/hardware python3 -m pytest -q <本 repo>/hardware/water_wo
 0. 演練（唯讀）：`( set -a; . ~/smartintake/secrets/sensor.env; set +a; cd ~/smartintake/hardware && python3 -m water_worker.runner --check )` → 應回 `binding`（unbound 或 active）與 `live_sent: true`。**不要用 `--replay` 對正式 api**：會建立真的飲水紀錄。
 1. 確認沒人正在拿杯子、Discord 沒有待確認的舊事件。
 2. `sudo systemctl stop smartintake-hx711.service && sudo systemctl disable smartintake-hx711.service`（新舊不可同時寫入；unit 另有 `Conflicts=` 保護）。retry timer 可留著：舊 outbox 為 0 筆。
-3. Web App 或 Discord「換成我」。
+3. Web App「換成我」或 Discord `/switch-user`。
 4. `sudo systemctl start smartintake-water-worker.service`；`journalctl -u smartintake-water-worker -f` 應看到 `start device=water_scale_01 … dm=True live=True`、`binding <版本>`、放杯後 `baseline`。Web App 即時重量卡片應出現。
 5. 測試：正常喝水 → Discord 私訊 → 確認 → Web App 今日飲水增加；換人 → 暫停 → 換回 → 放回 → 恢復計算並收到私訊。
 6. 穩定後才 `sudo systemctl enable smartintake-water-worker.service`。舊 `/internal/sensor/water-event-for-discord` 保留，停用時間由 pi 決定（見 h4-decisions 停用條件）。
@@ -108,10 +110,10 @@ PYTHONPATH=<本 repo>/hardware python3 -m pytest -q <本 repo>/hardware/water_wo
 
 ### 已知限制（切換時要知道）
 
-- 換人通知與 10 分鐘提醒的派送、`h4_tick` 排程尚無人負責：被換下的人收不到通知；跨日未恢復的暫停事件不會自動標「未完成」。
+- 換人通知、10 分鐘提醒按鈕、`h4_tick` 排程：PR #18 已合併（12-16），由 app 對話部署；部署前被換下的人收不到通知、跨日暫停事件不會自動標「未完成」。
 - 換人後新使用者沿用秤上同一個杯子時，第一口不會自動記錄（設計如此），需 `/water add` 補記。
 
 ## 待做
 
 - B6 切換（上節）。
-- 換人通知／提醒派送、`h4_tick` 排程：待指派（不在 Worker）。
+- Pi 上的程式需更新到含「取消後重新取得基準」的版本（見上方從 Mac 傳送的指令）。

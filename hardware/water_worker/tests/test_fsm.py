@@ -204,5 +204,25 @@ class TestSwitch(unittest.TestCase):
         self.assertEqual(rig.records(), [])
 
 
+class TestRequestBaseline(unittest.TestCase):
+    def test_after_refused_return_next_placement_is_baseline(self):
+        from water_worker.fsm import WaterFSM, NEED_BASELINE, CUP_PRESENT
+        fsm = WaterFSM()
+        fsm.on_binding(1)
+        for w in (450, 450, 450, 0, 0, 300, 300, 300):
+            fsm.on_weight(w)
+        self.assertEqual(fsm.state, CUP_PRESENT)
+        fsm.request_baseline()
+        self.assertEqual(fsm.state, NEED_BASELINE)
+        acts = [a.kind for w in (300, 300, 300) for a in fsm.on_weight(w)]
+        self.assertEqual(acts, ["baseline"])
+
+    def test_ignored_when_unbound_or_old_cup(self):
+        from water_worker.fsm import WaterFSM, NO_OWNER
+        fsm = WaterFSM()
+        fsm.request_baseline()
+        self.assertEqual(fsm.state, NO_OWNER)
+
+
 if __name__ == "__main__":
     unittest.main()
