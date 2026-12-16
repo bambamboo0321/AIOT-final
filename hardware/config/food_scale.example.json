@@ -1,0 +1,7 @@
+{
+  "offset": 478932.625,
+  "counts_per_gram": 397.4882226980728,
+  "calibration_weight_g": 233.5,
+  "dt_gpio": 17,
+  "sck_gpio": 27
+}
