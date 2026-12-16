@@ -27,6 +27,7 @@ HEARTBEAT_S = 15       # keep Cloudflare / Nginx from closing idle streams
 STREAM_MAX_S = 600     # client reconnects (and re-checks the session) after this
 
 LABELS = {"water": "水杯杯墊", "food": "食物秤"}
+H4_DEVICES = ("water_scale_01", "food_scale_01")
 STATE_LABELS = {
     # water worker (hardware/water_worker/fsm.py)
     "NO_OWNER": "未綁定使用者",
@@ -48,7 +49,7 @@ class LiveInput(BaseModel):
     observed_at: datetime | None = None
 
 
-def create_live_routers(*, verify_sensor_key, current_user, db_request):
+def create_live_routers(*, verify_sensor_key, current_user, db_request, h4_status=None):
     store = {}        # device_id -> latest reading
     owners = {}       # device_id -> (fetched_at, owner dict | None)
 
@@ -67,11 +68,22 @@ def create_live_routers(*, verify_sensor_key, current_user, db_request):
         }
         return {"status": "ok"}
 
-    def owner_of(device_id):
+    def owner_of(device_id, uid):
         cached = owners.get(device_id)
         if cached and time.time() - cached[0] < OWNER_CACHE_S:
             return cached[1]
         owner = None
+        if h4_status and device_id in H4_DEVICES:
+            # H4 binding is the source of truth once enabled (owner = app_users.id).
+            try:
+                snap = h4_status(uid, device_id)
+                o = snap.get("owner")
+                owner = {"id": str(o["id"]), "name": o["name"]} if o else None
+                owners[device_id] = (time.time(), owner)
+                return owner
+            except Exception as exc:
+                print(f"Live H4 owner lookup failed: {type(exc).__name__}", flush=True)
+                return cached[1] if cached else None
         try:
             devices = db_request("GET", "devices", {
                 "select": "current_user_id",
@@ -96,7 +108,7 @@ def create_live_routers(*, verify_sensor_key, current_user, db_request):
         scales = []
         for device_id, r in sorted(store.items(), key=lambda kv: kv[1]["kind"] != "water"):
             age = now - r["received_at"]
-            owner = owner_of(device_id)
+            owner = owner_of(device_id, user["uid"])
             weight = r["weight_g"]
             scales.append({
                 "device_id": device_id,
