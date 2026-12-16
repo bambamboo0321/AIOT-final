@@ -1,7 +1,7 @@
 # H4（兩台秤換人）正式上線計畫
 
 > 2026-12-16｜負責：Web App／部署對話（`pi` 操作）｜協調：水秤 Worker 對話、組員追蹤對話
-> 狀態：**規劃中**。前提是 PR #11（pi-57 `feat/h4-water-resume`）合併進 main。
+> 狀態：PR #11 已合併；B1–B3 完成（2026-12-16 21:07）；B4 進行中（`feat/web-scale-switch`）。
 > 依據：[`docs/team/h4-decisions.md`](../../docs/team/h4-decisions.md)、`contracts/h4-scales.md`、`database/h4-fields.md`（PR #11）、`hardware/water_worker/README.md`（`feat/h4-water-worker`）。
 
 ## 0. 誰負責哪一段
@@ -53,9 +53,17 @@ B1–B5 完成時，**舊流程照常運作**（新端點存在但沒人呼叫�
 
 `stop` 新 Worker → `start`／`enable` 舊 `smartintake-hx711.service`。H4 資料表保留供對帳，不刪除。
 
-## 3. 尚未有人負責（上線前要指派）
+## 1b. 執行紀錄
 
-- 換人通知與 10 分鐘提醒的**派送**（outbox → Discord Receiver），以及提醒按鈕。
+| 步驟 | 結果 |
+|---|---|
+| B1 預檢（12-16 20:58） | 部分唯一索引 `idx_water_sensor_event_id … WHERE (sensor_event_id IS NOT NULL)` ✅；`water_records` 無觸發器 ✅；`water_scale_01` 存在 ✅ |
+| B2 migration | 預檢時發現**已套用**（`h4` schema、`source_event_id`、5 個 RPC 都在）。核對：綁定為初始狀態（version 0）、無成員、無事件、無 H4 寫入紀錄；5 個函式本體 md5 與 repo（`7b95da8`＝`5e4d2e8`）一致；`service_role` 可執行、`anon` 不可 ✅ |
+| B3 成員（12-16 21:07） | `bambamboo`（pi）、`波吉王子`（pi-57）、`Coffee__YA3`（pi-an）。T1–T5 未加入（E3 需要時再加） |
+
+## 3. 尚未上線的部分（已指派 pi-57，tracking.md B2、B3）
+
+- 換人通知與 10 分鐘提醒的**派送**（outbox → Discord Receiver），以及提醒按鈕。pi 決定：等 pi-57 的 PR，先不上線也沒關係。
 - `h4_tick` **排程**（跨日標記 incomplete、提醒入列）。
 
 未完成時 B6 仍可上線，但被換下的人收不到通知、跨日暫停事件要靠下次 `h4_status` 查詢才會被忽略。
