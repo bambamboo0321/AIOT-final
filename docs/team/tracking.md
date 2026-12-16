@@ -48,7 +48,7 @@
 | B3 | `h4_tick` 排程方式提案 | ⬜ |
 | B4 | Discord `/water today` 註冊，準備端對端測試 4 組 | ⬜ |
 | B5 | 依新規則處理 #6／#7／#8 | ✅ 12/16 已關閉 |
-| B6 | binding 唯讀端點也接受 `food_scale_01`（新 migration PR）；優先於 B2 | ⬜ 12/16 送出 |
+| B6 | binding 唯讀端點也接受 `food_scale_01`（新 migration PR）；優先於 B2 | ✅ 12/16 PR #19 合併、正式庫 migration 已套用、api 重建；Pi 上 food_scale_01 binding 200 |
 
 H4 已上線（12/16 21:24，`deploy/h4/README.md` B1–B5）；剩 B6 Worker 切換：交給 Worker 對話，先讀 `feat/h4-water-worker` 分支的 `hardware/water_worker/README.md`「B6 接手指南」（感測器已接好）。
 水秤 Worker：✅ 12/16 `97dce67`（`feat/h4-water-worker`）接 pi-57 五個端點，對 `7b95da8` 本機 API 端對端 7 情境通過；接感測器與部署待正式 API 上線（交接見 `hardware/water_worker/README.md`）。pi-57 `252feb2` 另以本機 PostgREST 驗證此 Worker 與 Discord 通知模擬。
