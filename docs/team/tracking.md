@@ -49,7 +49,9 @@
 | B4 | Discord `/water today` 註冊，準備端對端測試 4 組 | ⬜ |
 | B5 | 依新規則處理 #6／#7／#8 | ⬜ |
 
-pi 自己進行中（不交代）：水秤 Worker 接 pi-57 API（`feat/h4-water-worker`）、E5 報告加食物 AI 估算、刪 Groq food-eval 金鑰、記錄 pi-an Supabase 權限時間；`feat/food-ai-estimate` 已審（`176c389`，20 項測試通過）並合併進 main（PR #13）。
+水秤 Worker：✅ 12/16 `97dce67`（`feat/h4-water-worker`）接 pi-57 五個端點，對 `7b95da8` 本機 API 端對端 7 情境通過；接感測器與部署待正式 API 上線（交接見 `hardware/water_worker/README.md`）。pi-57 `252feb2` 另以本機 PostgREST 驗證此 Worker 與 Discord 通知模擬。
+
+pi 自己進行中（不交代）：E5 報告加食物 AI 估算、刪 Groq food-eval 金鑰、記錄 pi-an Supabase 權限時間；`feat/food-ai-estimate` 已審（`176c389`，20 項測試通過）並合併進 main（PR #13）。
 
 不用做：食物秤事件（食物秤只共用綁定，見 `h4-decisions.md`「食物秤流程」）；不要動現行 `/internal/sensor/water-event-for-discord`。
 
