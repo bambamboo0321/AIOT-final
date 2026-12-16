@@ -1,33 +1,35 @@
 # SmartIntake H4 water worker (deploy/h4/README.md B6).
-# DRAFT: User/Group, python path and token variable are confirmed against the
-# old smartintake-hx711.service before install. Install but do NOT enable
-# until the switch in B6 is verified.
+# Install, but do NOT enable until the B6 switch is verified.
+# Mirrors the old smartintake-hx711.service: same user, python, working
+# directory (hx711_auto.py and its logs use it), calibration check, SIGINT stop.
 [Unit]
 Description=SmartIntake water worker (H4: lift-time ownership, user switching)
 After=network-online.target docker.service
 Wants=network-online.target
-# Never run together with the old flow (same GPIO, double writes).
+# Never run together with the old flow (same GPIO 5/6, double writes).
 Conflicts=smartintake-hx711.service
 
 [Service]
 Type=simple
 User=pi
 Group=pi
-SupplementaryGroups=gpio
-WorkingDirectory=/home/pi/smartintake/hardware
+WorkingDirectory=/home/pi/smartintake/hardware/scripts
 Environment=PYTHONPATH=/home/pi/smartintake/hardware
 Environment=PYTHONUNBUFFERED=1
 Environment=SMARTINTAKE_API_BASE=http://127.0.0.1:18081
 Environment=WATER_DEVICE_ID=water_scale_01
 Environment=WATER_WORKER_DATA=/home/pi/smartintake/hardware/data/water-worker
-Environment=WATER_HX711_FILE=/home/pi/smartintake/hardware/scripts/hx711_auto.py
+Environment=WATER_HX711_DIR=/home/pi/smartintake/hardware/scripts
 Environment=WATER_BOT_TOKEN_VAR=DISCORD_BOT_TOKEN
-# Secrets: only the variable names are referenced here.
+# Secrets: values stay in these files; nothing is written here.
 EnvironmentFile=/home/pi/smartintake/secrets/sensor.env
 EnvironmentFile=/home/pi/smartintake/secrets/discord.env
-ExecStart=/usr/bin/python3 -m water_worker.runner --reader water_worker.pi_reader:read
+ExecStartPre=/usr/bin/test -r /home/pi/smartintake/hardware/config/water_scale_calibration.json
+ExecStart=/usr/bin/python3 -u -m water_worker.runner --reader water_worker.pi_reader:read
 Restart=on-failure
-RestartSec=5
+RestartSec=10
+KillSignal=SIGINT
+TimeoutStopSec=15
 UMask=0077
 NoNewPrivileges=true
 

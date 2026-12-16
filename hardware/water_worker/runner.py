@@ -147,9 +147,12 @@ def replay_source(path):
             yield None if line == "-" else float(line)
 
 
-def reader_source(spec, interval_s):
+def reader_source(spec, interval_s, state_fn=None):
     module, _, name = spec.partition(":")
-    read = getattr(importlib.import_module(module), name)
+    mod = importlib.import_module(module)
+    if state_fn is not None and hasattr(mod, "bind_state"):
+        mod.bind_state(state_fn)
+    read = getattr(mod, name)
     while True:
         yield read()
         if interval_s:
@@ -197,12 +200,16 @@ def main(argv=None) -> int:
     worker = Worker(client, data, dm=dm)
     log.info("start device=%s api=%s data=%s dm=%s live=%s", device, base, data, dm is not None, live is not None)
 
-    source = replay_source(args.replay) if args.replay else reader_source(args.reader, args.interval)
-    for weight in source:
-        worker.tick()
-        worker.on_weight(weight)
-        if live:
-            live.publish(weight, worker.fsm.state, worker.fsm.version)
+    source = (replay_source(args.replay) if args.replay
+              else reader_source(args.reader, args.interval, lambda: worker.fsm.state))
+    try:
+        for weight in source:
+            worker.tick()
+            worker.on_weight(weight)
+            if live:
+                live.publish(weight, worker.fsm.state, worker.fsm.version)
+    except KeyboardInterrupt:          # systemd stops with SIGINT, like the old service
+        log.info("stopping")
     worker.flush()
     print(json.dumps({"api_pending": len(worker.api), "dm_pending": len(worker.dms)}))
     return 0
