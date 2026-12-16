@@ -157,3 +157,17 @@ POSTGREST_BIN=/path/to/postgrest .venv/bin/python -m pytest -v --tb=short experi
 
 - 本機替身以 `WHERE sensor_event_id IS NOT NULL` 建立部分唯一索引。驗證 migration 保留索引，允許多筆 NULL，阻擋相同非空事件 ID。另測完整唯一約束。沒有索引、非唯一、複合鍵、其他欄位、只涵蓋 NULL 或只涵蓋 pending 時，預檢都會失敗並回滾。
 - 一般放回與暫停恢復皆使用原始重量計算。9.999 g 不寫入，10 g 寫入。450.006 − 300.004 = 150.002，紀錄保存 450.01、300.00 和 150.00 mL。900.005 − 300.000 入庫後為 600.01 mL。事件與新基準保留原始精度。
+
+## E3 本機模擬（H4 v0.2）
+
+[圖表](e3_results/e3.png) ｜ [逐步操作](e3_results/operations.csv) ｜ [紀錄稽核](e3_results/records.csv) ｜ [統計](e3_results/summary.csv) ｜ [實驗說明](e3_results/README.md)
+
+在 repo 根目錄使用本頁開頭的 Python 環境和 matplotlib。重跑時預設會覆寫本版的輸出，改用其他種子時請指定不同的 --out。只重畫圖表可使用第二行指令。第三行稽核預設輸出。
+
+```sh
+.venv/bin/python -m experiments.h4_v2.e3 --seed 20261215
+.venv/bin/python -m experiments.h4_v2.e3_plot
+.venv/bin/python -m pytest -q experiments/h4_v2/test_e3.py
+```
+
+預設圖表使用 macOS 蘋方，其他平台請備妥 Noto Sans CJK TC。舊版 E3 模擬（in-memory mock）保留在 feat/h4-e3-simulation。實機實驗另見 [E3-field.md](../E3-field.md)。

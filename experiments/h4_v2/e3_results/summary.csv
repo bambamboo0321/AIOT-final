@@ -1,0 +1,2 @@
+﻿seed,operations,failures,initial,switches,binding_errors,stale,retries,suspended,resume_attempts,resume_ok,resumed_pending,open_end,incomplete,records,comparable,water,food,wrong_owner,duplicate,missing,unexpected,wrong_device,wrong_amount,wrong_owner_pct,p50_ms,p95_ms
+20261215,1000,0,20,186,0,30,28,74,51,51,40,13,10,189,189,121,68,0,0,0,0,0,0,0.0,0.1615,0.2937
