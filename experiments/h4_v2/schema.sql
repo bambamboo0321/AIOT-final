@@ -111,7 +111,7 @@ BEGIN
     ELSIF op='tick' THEN
         INSERT INTO outbox(notice_key,recipient,kind,at_time,event_id)
             SELECT 'remind:'||id,owner,'remind',current_time_utc,id FROM water_event
-            WHERE state IN ('collecting','suspended') AND started_at<=current_time_utc-interval '10 minutes'
+            WHERE state='collecting' AND started_at<=current_time_utc-interval '10 minutes'
             ON CONFLICT DO NOTHING;
         outcome := 'checked';
     ELSIF op IN ('switch','baseline','start','return') AND

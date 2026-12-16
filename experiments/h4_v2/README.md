@@ -15,8 +15,8 @@
 
 - sensor.py 提供契約的五個 /internal/sensor 端點，api.create_app 注入本機連線工廠、合成身分與 Worker 金鑰。測試用 /h4 指令只模擬已驗證的身分。正式 Receiver、身分映射、排程與派送尚待對接。沒有修改現行 water-event-for-discord。
 - 本機白名單暫用 water_scale_01。Worker 需每 5 秒讀 binding。切換時若還有杯子，先等舊杯移走；已空秤則等穩定放杯。只送第一個可信穩定值至 baseline。若拿起前還沒有 baseline，API 會回 409 NO_BASELINE。完整範例見 test_water.py 的 test_worker_resume 和 test_h4_26_worker_trace。
-- 成功回應與已保存的衝突均使用原操作、ID、相同內容重送。回覆保留原始 recipient_discord_id，Worker 須用 record_id 去重確認私訊。暫停事件由 baseline 唯一恢復，舊 complete 即使延遲也不寫新讀值。換人通知與提醒意圖保存在 outbox，Worker 以 GET event 核對再通知，不可由兩個派送者重複送。提醒以伺服器接受 start 的時間為基準，observed_at 另存供核對。
-- 依審查決議，原始差值 ≥ 10 g 建立 pending，取消 500 mL 上限。Sensor Key 缺漏或無效統一回 403。日界為台北午夜。團隊已決定只提醒拿起中事件，本機 tick 尚待移除暫停事件的提醒。食物秤僅共用綁定。部署前需驗證正式 device_id、成員對照、RPC 權限、Worker 自動重送、跨日排程及通知送達。
+- 成功回應與已保存的衝突均使用原操作、ID、相同內容重送。回覆保留原始 recipient_discord_id，Worker 須用 record_id 去重確認私訊。暫停事件由 baseline 唯一恢復，舊 complete 即使延遲也不寫新讀值。換人通知與提醒意圖保存在 outbox，Worker 以 GET event 核對再通知，不可由兩個派送者重複送。實驗庫提醒以伺服器接受 start 的時間為基準，observed_at 另存供核對。
+- 依審查決議，原始差值 ≥ 10 g 建立 pending，取消 500 mL 上限。Sensor Key 缺漏或無效統一回 403。日界為台北午夜。本機 tick 只提醒仍在拿起中的事件。食物秤僅共用綁定。部署前需驗證正式 device_id、成員對照、RPC 權限、Worker 自動重送、跨日排程及通知送達。
 
 ## H4 v0.2 互動展示
 
@@ -127,4 +127,16 @@ curl -s -H "X-SmartIntake-Internal-Key: $RECEIVER" -H 'Content-Type: application
 curl -s -b "si_session=$T1" "$base/app/api/scales/status?device_id=water_scale_01"
 ```
 
-[本機驗證結果](scales-results.txt) 通過 62 項（另有 1 項 Starlette／AnyIO 棄用警告）。涵蓋並發、重送、非成員、代選、多人暫停、恢復及鎖逾時。Worker 原 12 個情境在 FakeServer 與 FastAPI＋PostgreSQL 各通過 12 項。另以本機 HTTP 呼叫四個入口，確認 T1 能讀到 T2 接手後的 v2。沒有執行實機 E3。
+[前一輪本機驗證結果](scales-results.txt) 通過 62 項（另有 1 項 Starlette／AnyIO 棄用警告）。涵蓋並發、重送、非成員、代選、多人暫停、恢復及鎖逾時。Worker 原 12 個情境在 FakeServer 與 FastAPI＋PostgreSQL 各通過 12 項。另以本機 HTTP 呼叫四個入口，確認 T1 能讀到 T2 接手後的 v2。沒有執行實機 E3。
+
+## PostgREST 與正式欄位相容性
+
+[欄位核對表](../../database/h4-fields.md) · [逐項輸出](postgrest-results.txt)。依本頁開頭安裝測試依賴，另準備本機可執行的 PostgREST 16.8 和 libpq。從 repo 根目錄執行
+
+```sh
+POSTGREST_BIN=/path/to/postgrest .venv/bin/python -m pytest -v --tb=short experiments/h4_v2
+```
+
+未指定執行檔會跳過 HTTP 整合案例，不能當作完整驗收。這次 76 項全通過，含 14 項 test_postgrest.py 測試，1 項 Starlette／AnyIO 棄用警告。這組測試用 legacy_fixture.sql 模擬既有資料表與角色，套用待審 migration，使用非超級使用者切至 service_role。PostgREST 只聽 loopback，資料庫只聽私有 Unix socket。本機 gateway 模擬 Supabase 的路徑前綴與 apikey 轉角色，HTTP 測試使用實際 app.db_request，依序驗證四個換人／查詢和五個感測端點。新 RPC 從拿起觀測時間 observed_at 起算十分鐘。
+
+未連正式 Supabase、Pi 或 Discord，未建置 Docker 映像。上線前仍需驗證正式 DDL、既有權限、代理、排程與通知送達。

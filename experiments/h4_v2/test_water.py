@@ -73,7 +73,7 @@ def test_reminder(db,lifted,paused):
         rpc(db,"switch","T2",1,seconds=100)
     for secs, count in [(599,0),(600,1),(601,1),(3600,1)]:
         rpc(db,"tick",seconds=secs)
-        assert db.execute("SELECT count(*) FROM h4_lab.outbox WHERE kind='remind' AND recipient='T1'").fetchone()==(count,)
+        assert db.execute("SELECT count(*) FROM h4_lab.outbox WHERE kind='remind' AND recipient='T1'").fetchone()==(0 if paused else count,)
     assert rpc(db,"continue","T1",eid=lifted,seconds=3601)["outcome"] == ("suspended" if paused else "collecting")
     assert rpc(db,"cancel","T1",eid=lifted,seconds=3602)["outcome"]=="cancelled"
     assert not db.execute("SELECT FROM h4_lab.record").fetchall()

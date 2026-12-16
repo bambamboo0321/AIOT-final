@@ -57,7 +57,8 @@ T1 拿杯，T2 接手後由 T1 查詢的範例。
 
 complete 與恢復用的 baseline 都用「拿起前重量 − 放回重量」原始差值判定。差值 ≥ 10 g 才建立 pending，無 500 mL 上限。單次感測值仍須在 (0, 10000] g。差值 ≤ 0 時 complete 回 no_record/refill，0 至 10 g 之間回 no_record/out_of_range。兩者在恢復時均回 resumed=null 並更新基準。FakeServer f186359 先取兩位小數，9.999 g 等臨界值可能與本機 API 不同。
 
-## 正式環境接法（待 pi 決定）
+## PostgREST 接法（待審，未部署）
 
-1. 建議沿用後端 db_request("POST", "rpc/<函式名>", payload=...)，送至 /rest/v1/rpc/<函式名>。每次操作透過一個 RPC 原子處理成員查核、場域鎖、事件、通知與冪等結果。正式容器沿用既有 Supabase secret。實驗庫保留 psycopg，尚未驗證 PostgREST。
-2. 正式函式名稱、資料表與欄位對應確認後另附 migration。採 SECURITY INVOKER，撤銷 PUBLIC、anon、authenticated 的函式執行權，只授予 service_role 所需的 EXECUTE、查詢與必要欄位的 INSERT／UPDATE。保留 water_records 現有權限限制，不授予 DELETE 或 TRUNCATE。實驗 schema 與重設程式不可用於正式庫。
+四個入口及回應格式維持不變。可選入口 [h4_entry:app](../backend/api/h4_entry.py) 透過既有 db_request 呼叫 h4_status、h4_switch、h4_sensor_read、h4_sensor_write。資料庫錯誤統一轉為 503 TEMPORARILY_UNAVAILABLE。h4_tick 由受信任排程呼叫，只對拿起滿十分鐘且仍為 collecting 的事件建立提醒。換人通知與提醒只入列，尚未接上派送。
+
+詳見 [欄位與授權](../database/h4-fields.md)、[migration](../database/migrations/20261216_h4_sessions.sql) 和 [本機測試](../experiments/h4_v2/postgrest-results.txt)。實驗庫的 schema.sql 與重設工具不得用於正式庫。
