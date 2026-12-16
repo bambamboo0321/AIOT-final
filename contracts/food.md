@@ -1,239 +1,294 @@
-# Food Scale & Food Record Contract (Draft v0.1)
+# Contract — 食物秤與飲食紀錄（Food）
 
-**Owner**：A（`pi-an`，H3）起草，`pi` 確認。**狀態**：討論草案，**尚未實作**。欄位、路徑、錯誤碼都可以改；修改以 PR 提交，`pi` 確認後才合併。
+> Draft v0.2｜2026-12-16｜`pi-an`（H3）與 Claude｜實作：`backend/api/food.py`（未開始）、食物秤 Worker（`hardware/`，未開始）
+> 依據（以這些為準，本檔只補介面細節）：
+> - 流程：[`docs/team/h4-decisions.md`「食物秤流程」](../docs/team/h4-decisions.md)（`pi`，2026-12-16，取代 H4 D3）
+> - 畫面與 API 清單：[`docs/plans/web-food-ui.md`](../docs/plans/web-food-ui.md)
+> - 即時讀值：[`contracts/scale-live.md`](scale-live.md)（`kind: "food"`）
+> - AI 估算：`backend/api/nutrition_estimate.py`、[`experiments/food_ai_eval/README.md`](../experiments/food_ai_eval/README.md)「給食物 API 的接法」
+> - 食品資料庫：`food_catalog`（PR #14）
+>
+> v0.1 的虛擬歸零（Tare）、`tare_net`／`before_after` 兩種模式、量測中暫停／恢復都**已刪除**，改成定案的「吃前／吃後」單一流程。`contracts/interactions.md`「Food (MVP)」一節仍是舊流程，請 `pi` 決定是否改成連到本檔。
 
-相關文件：[`docs/team/H3-pi-an.md`](../docs/team/H3-pi-an.md) 第 8 節、[`docs/plans/web-app.md`](../docs/plans/web-app.md)、[`interactions.md`](interactions.md)（Food）、[`sensor-event.md`](sensor-event.md)（水秤的對應規則）、`h4-session.md`（PR #5，兩秤共用 session，D3 由本文件第 4.5 節回覆）。
+## 0. 決定狀態
 
-## 0. 這份草案要決定的事
-
-| # | 問題 | 本草案的提議 | 狀態 |
+| # | 項目 | 內容 | 狀態 |
 |---|---|---|---|
-| F1 | 食物秤怎麼把重量給 Web App | Pi 常駐程式只送「目前毛重＋是否穩定」到 FastAPI，FastAPI 存在記憶體，Web App 讀取 | 待 `pi` 確認 |
-| F2 | Tare（歸零）由誰觸發（H3 文件 8.3 的待討論） | **(c) 由後端做虛擬歸零**：Web App 按「歸零」時，後端記下當下的穩定毛重當 `tare_g`。Pi 不需要接收任何指令 | 待 `pi` 確認 |
-| F3 | 便當這類吃不完、不能先歸零的餐點 | 新增「吃前／吃後」模式：吃前量總重、吃完量剩下，**吃掉的重量 = 吃前 − 吃後** | 待 `pi` 確認 |
-| F4 | 重量由誰提供 | **一律由後端從即時讀值擷取**，前端只送「現在擷取」的指令，不送重量數字 | 待 `pi` 確認 |
-| F5 | 紀錄歸屬哪個使用者 | 依 H4 D5：**用秤量的紀錄歸給擷取當下食物秤的綁定者**，且登入者必須就是綁定者才能擷取；沒有用秤（搜尋＋參考份量）的紀錄歸給登入者 | 待 `pi`、`pi-57` 確認 |
-| F6 | 量測中換人（H4 D3） | 單一食物：**取消，新主人重新 Tare**；吃前／吃後：**暫停，原主人換回後繼續**；當日未完成標 `incomplete`（見 4.5） | 已在 PR #5 提出，待 `pi`、`pi-57` 確認 |
-
-> 與 H3 文件 8.2 第 4 項的差異：該處建議 Pi 送 `{scale, net_g, stable, tared, ts}`。本草案改為 Pi 只送**毛重**，扣容器在後端完成，原因是 F2：Pi 端不用知道是否已歸零，也就不需要「Web → Pi」的指令通道。
+| F1 | 流程 | 換成我 → 吃前記錄 → 吃後記錄 → 吃掉 = 吃前 − 吃後；不需歸零、沒有暫停／恢復 | ✅ `pi` 定案 |
+| F2 | 誰能記錄 | 只有目前綁定者；不是 → 409 `NOT_SCALE_OWNER` | ✅ `pi` 定案 |
+| F3 | 重量來源 | 後端取「按下當下、晚於本次綁定開始」的穩定讀值；前端不送重量 | ✅ `pi` 定案 |
+| F4 | 營養計算 | 一律由後端計算並保存來源 `database`／`ai_estimate`／`manual`；顯示修正熱量，熱量也保存 | ✅ `pi` 定案 |
+| F5 | **吃後記錄截止時間** | **提議改成隔天凌晨 04:00**（原定案為午夜），見第 5 節 | ⏳ `pi-an` 提議，待 `pi` 確認 |
+| F6 | AI 估算的使用規則 | 資料庫查不到才用；先選生／熟／乾燥；`needs_review` → 使用者確認後才存；酒類走手動 | ✅ `pi` 定案 |
+| F7 | AI 估算快取表 | 新表 `food_ai_estimates`，走 migration PR | ⏳ 待 migration PR |
+| F8 | 容器參考重量 | `pi-an` 實測 5 種常用容器，記在 `experiments/`；**目前沒有數值** | ⏳ Planned |
+| F9 | 食物秤狀態代碼 | 第 2 節 | ⏳ 待 `pi` 確認（`scale-live.md` 要補中文） |
+| F10 | 綁定查詢 | 用 `pi-57` 的 H4 查詢 API；需要回傳綁定開始時間，見第 3 節 | ⏳ 待 `pi-57` 確認欄位 |
 
 ## 1. 資料流程
 
 ```
-硬體 B（GPIO 17/27）
-  → Food Scale Worker（Pi host，常駐）
-     每 FOOD_LIVE_INTERVAL_S 秒 POST 一次最新濾波毛重
-  → FastAPI  POST /internal/sensor/food-live（Sensor Key）
-     只存記憶體，不寫資料庫
-  → Web App  GET /app/api/scales/food/live（Session）
-     顯示即時重量；使用者按「歸零／吃前／吃後」
-  → FastAPI 從記憶體擷取「最新且穩定」的讀值 → 寫入 food_records
-  → 使用者選食品 → FastAPI 依 food_catalog 計算營養 → confirmed
+食物秤 HX711 ─ Pi 食物秤 Worker（濾波、穩定判定、每 5 秒查一次綁定版本）
+        │  POST /internal/scales/live（scale-live.md，約 2 Hz，kind=food）
+        ▼
+FastAPI 記憶體（最新讀值＋received_at）◀── GET /app/api/scales/live（SSE，只顯示）── 瀏覽器
+        │  使用者按「記錄」：後端核對綁定 → 取當下穩定讀值 → 寫入
+        ▼
+Supabase：food_records、food_catalog、food_ai_estimates、food_container_types
 ```
 
-## 2. Pi → FastAPI：即時讀值
+- 即時讀值只用來顯示，以及在按「記錄」那一刻擷取；**不存歷史讀值**，也不會自動建立紀錄。
+- `/app/api/food/*` 的 Session 驗證包裝由 Web App（`pi`）負責。資料表、RPC、營養計算與 AI 估算的呼叫由 `pi-an` 負責（`web-food-ui.md` 第 3 節）。
 
-`POST /internal/sensor/food-live`，標頭 `X-SmartIntake-Sensor-Key`（與水秤相同的 `verify_sensor_key`）。
+## 2. 食物秤即時讀值（補充 `scale-live.md`）
 
-```json
-{
-  "device_id": "food_scale_01",
-  "seq": 18342,
-  "observed_at": "2026-12-15T12:30:05.120+08:00",
-  "gross_g": 512.4,
-  "stable": true,
-  "spread_g": 0.6,
-  "rejected_samples": 0
-}
-```
+格式完全照 `scale-live.md` 第 1 節，食物秤的固定值如下：
 
-> 此例為假資料。
-
-| 欄位 | 說明 |
+| 欄位 | 食物秤 |
 |---|---|
-| `device_id` | 必須對應 `devices` 中 `device_type = food_scale` 的裝置 |
-| `seq` | 遞增序號；後端忽略比已收到更舊的序號（處理重送與亂序） |
-| `observed_at` | ISO 8601，含時區 |
-| `gross_g` | 校正後的毛重（g），已經過中位數＋MAD 濾波；被剔除的樣本**不會**成為這個值 |
-| `stable` | Pi 端的穩定判定（連續 `window` 次讀值差距 ≤ `tolerance_g`，見 PR #2 的 `hardware/README.md`） |
-| `spread_g` | 穩定視窗內的最大差距，供除錯與 E1 分析 |
-| `rejected_samples` | 這次讀值被 MAD 剔除的樣本數（剔除的原始值保留在 Pi 的本機紀錄） |
+| `device_id` | `food_scale_01`（`devices.device_name`，需加進 Worker 的 `device_id` 白名單） |
+| `kind` | `food` |
+| `weight_g` | 校正後毛重（g），經中位數＋MAD 濾波；不穩定或被濾掉時送 `null` |
+| `stable` | Pi 端穩定判定：連續 `window` 次讀值差距 ≤ `tolerance_g`（`hardware/README.md`） |
+| `binding_version` | **必填**（`scale-live.md` 是選填）：Worker 最近一次查到的 H4 `session_version`；後端用它排除換人前的讀值 |
+| `state` | 下表 |
 
-回應：`204 No Content`。錯誤：`403`（金鑰錯誤）、`404 unknown_device`、`422`（欄位驗證失敗）。
+| state | 條件 | 顯示（建議） |
+|---|---|---|
+| `EMPTY` | 穩定且 \|毛重\| < `FOOD_EMPTY_G` | 秤上沒有東西 |
+| `SETTLING` | 不穩定 | 等待穩定 |
+| `LOADED` | 穩定且毛重 ≥ `FOOD_EMPTY_G` | 穩定 |
 
-**規則**
+食物秤不需要 `NO_OWNER` 等狀態：綁定者由伺服器查詢（`scale-live.md` 第 2 節），Worker 也不判斷吃前、吃後。
 
-- Worker 推送失敗只記 log，**不得影響讀值、不重試堆積**（下一次讀值會蓋過）。
-- 即時讀值**不產生任何紀錄**；只有使用者按下擷取按鈕才寫資料庫。
-- 後端超過 `FOOD_LIVE_STALE_S` 秒沒收到讀值，即視為離線。
+## 3. 擷取穩定讀值（所有「記錄」按鈕共用）
 
-## 3. FastAPI → Web App：即時重量
+使用者按「記錄吃前重量」或「記錄吃完」時，後端依序檢查，第一個不通過的就回對應錯誤：
 
-`GET /app/api/scales/food/live`（Session）。先用 1 秒 polling；SSE 等水秤的即時重量（Web App 計畫第 5 步）做好後再共用。
+1. 查 H4 綁定（`pi-57` 的查詢 API，以 `device_id=food_scale_01` 查詢）：登入者的 `app_users.id` 必須等於目前綁定者，否則 409 `NOT_SCALE_OWNER`；未綁定也回 `NOT_SCALE_OWNER`（App 一律提示「換成我」）。
+2. 記憶體中有 `food_scale_01` 的讀值，且 `now − received_at ≤ FOOD_READING_MAX_AGE_S`，否則 503 `SCALE_OFFLINE`。
+3. 讀值 `stable = true` 且 `weight_g` 不是 `null`，否則 409 `NOT_STABLE`。
+4. 讀值的 `binding_version` 等於第 1 步查到的 `session_version`，**且** `received_at` 晚於本次綁定開始時間；否則 409 `NOT_STABLE`（換人後還沒有新讀值，App 提示稍候再按）。
+5. 毛重 ≥ `FOOD_EMPTY_G`，否則 422 `SCALE_EMPTY`。
+
+需要 `pi-57` 確認：H4 查詢 API 回傳 `owner`（`app_users.id`＋顯示名稱）、`session_id`、`session_version`，以及**綁定開始時間**（例如 `session_started_at`）。如果不打算提供開始時間，只核對 `binding_version` 也能成立：Worker 要先查到新版本，才會送出帶新版本的讀值，這筆讀值一定晚於換人。
+
+寫入時把擷取當下的 `session_id`、`session_version` 存進紀錄，之後不再變動。
+
+## 4. 流程與 API
+
+前端一律不傳使用者 ID、不傳重量、不自己算營養。所有寫入都帶 `request_id`（uuid，前端每次按鈕產生一個；重送沿用同一個）：同一個 `request_id`＋同內容回原結果，內容不同回 409 `REQUEST_CONFLICT`。
+
+### 4.1 吃前記錄
+
+`POST /app/api/food/records` `{"request_id": "…"}`
+
+- 第 3 節擷取 → 建立一筆 `open` 紀錄，`before_g` = 毛重（含容器）。
+- 201 回傳整筆紀錄（格式見 4.7）。
+- App 接著跳出「標記食物」面板，可略過（`web-food-ui.md` 2.2）。
+
+### 4.2 吃後記錄
+
+`POST /app/api/food/records/{id}/after` `{"request_id": "…"}`
+
+- 紀錄必須是登入者自己的，且狀態是 `open`，否則 404 `NOT_FOUND`／409 `INVALID_STATE`。
+- 第 3 節擷取 → `after_g`；`eaten_g = before_g − after_g`。
+- `after_g > before_g` → 422 `AFTER_GT_BEFORE`（「重量比吃前多，請確認是同一份」），紀錄維持 `open`。
+- `eaten_g = 0` 允許（沒吃），狀態仍改成 `complete`。
+- 狀態 → `complete`，`eaten_basis = scale`；已標記食物的話，同時計算營養。
+- 吃前與吃後之間別人換過人也沒關係（兩次各自核對）；只要按「吃完」時本人是綁定者即可。
+
+### 4.3 標記食物
+
+可以在吃前、吃後、補記後任何時候做，也可以重新標記。
+
+| 方式 | 請求 |
+|---|---|
+| 從資料庫選 | `PUT /app/api/food/records/{id}/food` `{"food_id": "…"}` |
+| 使用 AI 估算（不改數值） | `PUT …/food` `{"ai_estimate_id": "…"}` |
+| 確認／修改 AI 估算的數值，或完全手動 | `PUT …/food` `{"name": "雞腿便當", "per_100g": {"kcal": 180, "protein_g": 9, "fat_g": 7, "carb_g": 20}, "ai_estimate_id": "…（選填）"}` |
+| 取消標記（包括撤銷 AI 估算） | `DELETE /app/api/food/records/{id}/food` |
+
+- 後端把「名稱＋每 100 g 數值＋來源」**複製一份存進紀錄**（`food_name`、`per100_*`），之後資料庫或快取改了也不影響舊紀錄。
+- `nutrition_source`：選資料庫 → `database`；使用 AI 估算且數值與估算相同 → `ai_estimate`；改過任何數值或手動輸入 → `manual`（有 `ai_estimate_id` 的話保留，供追溯）。
+- AI 估算的 `needs_review(est)` 為 True（confidence 不是 high）時，App 必須把數值顯示成可編輯欄位，使用者確認或修改後，用「帶 `per_100g`」那一種請求送出（數值沒改仍記 `ai_estimate`）；後端拒絕只帶 `{"ai_estimate_id"}` 的請求，回 409 `ESTIMATE_NEEDS_REVIEW`。
+
+### 4.4 搜尋與 AI 估算
+
+`GET /app/api/food/search?q=雞腿&limit=20`
+
+- 搜 `food_catalog.name_zh`、`common_names`（包含比對；之後可加 `pg_trgm`）。`q` 去頭尾空白後 1–50 字，否則 422。
+- 每筆回傳：`food_id`、`name`、`category`、`per_100g`（`kcal` = `kcal_adjusted_per_100g`，沒有時用 `kcal_per_100g`，並附 `kcal_raw`）、`reference_serving_g`、`quality_flags`、`source: "衛福部食品營養成分資料庫"`。
+
+`POST /app/api/food/ai-estimate` `{"name": "樹豆", "state": "dried"}`
+
+- `state` 必填：`raw`（生）／`cooked`（熟）／`dried`（乾燥）／`na`（不適用，例如飲料、便當）；後端組成 `樹豆（乾燥）` 再呼叫 `estimate_per_100g`。
+- 回 200：`{"estimate_id", "name", "per_100g": {kcal, protein_g, fat_g, carb_g}, "confidence", "needs_review", "model", "prompt_version"}`。
+- `EstimateRejected` → 422 `ESTIMATE_REJECTED`，帶 `reason`（如 `NOT_RECOGNIZED`、`ENERGY_INCONSISTENT`、酒類被擋）；App 改走手動輸入。
+- 結果存進 `food_ai_estimates`（主鍵 = 模組的快取鍵 `prompt_version:model:name`），同一名稱不再呼叫 Groq。
+- `GROQ_API_KEY` 由 `pi` 放在 Pi 的 secrets，不進程式碼或 GitHub。
+
+### 4.5 補記（逾期未完成）
+
+`POST /app/api/food/records/{id}/complete-manually` `{"request_id": "…", "method": "…", "value": …}`
+
+只限自己的 `open` 或 `incomplete` 紀錄。
+
+| `method` | `value` | `eaten_g` | `eaten_basis` |
+|---|---|---|---|
+| `container_type` | `container_type_id` | `before_g − 參考容器重量`（視為吃完） | `container_type`（顯示「估算」） |
+| `container_weight` | 容器重量 g（0 < 值 < `before_g`） | `before_g − value` | `container_weight`（估算） |
+| `ignore_container` | — | `before_g` | `ignore_container`（估算） |
+| `eaten_g` | 吃掉的量 g（0 ≤ 值 ≤ `FOOD_MAX_EATEN_G`） | `value` | `manual`（顯示「手動」） |
+
+- 算出 `eaten_g < 0` → 422 `NEGATIVE_AMOUNT`。
+- 狀態 → `complete`。這時 `after_g` 保持 NULL，從 `eaten_basis` 就能看出是補記的。
+
+`GET /app/api/food/container-types` → `[{id, name, ref_weight_g, source}]`。
+
+### 4.6 查詢、刪除
+
+- `GET /app/api/food/today` → 今天（第 5 節的 `local_date`）的 `complete` 紀錄列表與合計，另外列出：`open`（待完成）、`incomplete`（待補）、未標記食物的紀錄。合計**只算已標記且有 `eaten_g` 的紀錄**；營養素缺值（NULL）不當 0，合計附 `partial: true`。「今日」分頁共用這組合計。
+- `GET /app/api/food/records/{id}`：只能看自己的，別人的回 404（不透露是否存在）。
+- `DELETE /app/api/food/records/{id}`：本人取消一筆（記錯了），狀態 → `cancelled`，不再列出也不計入；不實際刪除資料列。
+
+### 4.7 紀錄格式（API 回傳）
 
 ```json
 {
-  "device_id": "food_scale_01",
-  "online": true,
-  "observed_at": "2026-12-15T12:30:05.120+08:00",
-  "age_s": 0.4,
-  "gross_g": 512.4,
-  "stable": true,
-  "tare_g": 244.7,
-  "net_g": 267.7,
-  "session_version": 7,
-  "bound_to_me": true
+  "id": "…", "status": "complete", "local_date": "2026-12-16",
+  "before_g": 612.4, "before_at": "2026-12-16T12:05:10+08:00",
+  "after_g": 227.0, "after_at": "2026-12-16T12:41:52+08:00",
+  "eaten_g": 385.4, "eaten_basis": "scale",
+  "food": {"name": "雞腿便當", "nutrition_source": "ai_estimate", "needs_review": false},
+  "nutrients": {"kcal": 612.0, "kcal_raw": 640.1, "protein_g": 30.1, "fat_g": 22.0, "carb_g": 75.3},
+  "deadline_at": "2026-12-17T04:00:00+08:00"
 }
 ```
 
-- `tare_g`／`net_g`：只在「單一食物」模式歸零後才有值，否則為 `null`。
-- `online = false` 時 `gross_g` 等欄位為 `null`，前端顯示「食物秤離線」，不顯示舊數字。
-- `bound_to_me`：登入者是不是食物秤目前的綁定者（H4）。`false` 時按鈕停用並提示用 Discord `/switch-user`；即時重量仍可顯示（Web App W6）。
+（數字為示意，Illustrative Example。）
 
-## 4. 量測流程
+## 5. 截止時間（F5，提議）
 
-兩種模式共用 `food_records`（第 6 節），差別在 `weigh_method`。
+原定案：「台北時間午夜前沒有吃後重量 → 標記未完成」。**提議改成：吃前記錄那天之後的凌晨 04:00（Asia/Taipei）才截止**，參數 `FOOD_AFTER_DEADLINE_LOCAL = 04:00`。
 
-### 4.1 吃前／吃後（`before_after`，便當、外帶餐）
+理由：宵夜常在 23:00 後開始吃，跨過午夜才吃完；以午夜為界，這些紀錄還沒吃完就會被標成未完成。
 
-| 步驟 | 使用者動作 | API | 後端做的事 | 紀錄狀態 |
-|---|---|---|---|---|
-| 1 | 整份餐（含餐盒）放上秤，按「吃前量」 | `POST /app/api/food/records` `{"weigh_method": "before_after"}` | 擷取穩定毛重 → `weight_before_g` | `weighing` |
-| 2 | 吃完，剩下的（含餐盒）放上秤，按「吃完量」 | `POST /app/api/food/records/{id}/after` | 擷取穩定毛重 → `weight_after_g`；`amount_g = before − after` | `pending` |
-| 3 | 選食品（或餐點），按「加入紀錄」 | `POST /app/api/food/records/{id}/confirm` `{"food_id": ...}` | 依 `food_catalog` 計算營養並寫入快照 | `confirmed` |
+| 吃前記錄時間 | 算在哪天（`local_date`） | 吃後記錄截止 |
+|---|---|---|
+| 12/16 12:05 | 12/16 | 12/17 04:00 |
+| 12/16 23:30 | 12/16 | 12/17 04:00 |
+| 12/17 01:30 | 12/17 | 12/18 04:00 |
 
-- 吃前和吃後之間可能隔很久，步驟 1 之後秤可以拿去做別的事；`weighing` 狀態的紀錄會在列表上保留，讓使用者稍後按「吃完量」。
-- 餐盒重量在相減時抵銷，**不需要知道餐盒多重**。這樣也符合 `DESIGN.md`「不得把未知餐盒毛重當食物淨重」的規則。
-- 中途丟棄、倒掉的食物會被算成「吃掉」：畫面上要提示，並允許在確認前修改 `amount_g`（改過後 `amount_basis` 變成 `manual`）。
+- **算在哪天不變**：仍依吃前記錄的台北日期（午夜為界），跟水秤（H4 決議 c）一致，「今日」分頁的水和飲食是同一天。
+- 代價：前一天的飲食合計到隔天 04:00 前還可能變動（宵夜吃完才記錄）。
+- 截止時，排程（或下次讀取時）把逾期的 `open` 改成 `incomplete`；`after` API 在同一交易內也檢查截止時間，避免逾期後才送達的請求寫入。逾期後只能用 4.5 補記。
+- `pi` 若維持午夜，只要把參數設成 `00:00`，其他規則不變。
 
-### 4.2 單一食物（`tare_net`，`interactions.md` 原本的流程）
+## 6. 狀態
 
-| 步驟 | 使用者動作 | API | 後端做的事 |
+```
+          after（秤）／complete-manually
+  open ───────────────────────────────▶ complete
+   │  截止時間到                          ▲
+   ▼                                      │ complete-manually
+ incomplete ──────────────────────────────┘
+
+  open／incomplete／complete ──DELETE──▶ cancelled
+```
+
+「是否已標記食物」跟狀態分開記（`food_name IS NULL` 就是未標記），任何狀態都能標記。
+
+## 7. 資料表（草案，實際 SQL 走 migration PR）
+
+### `food_records`
+
+| 欄位 | 型別 | 說明 |
+|---|---|---|
+| `id` | uuid PK | |
+| `user_id` | uuid → `app_users`，NOT NULL | 吃前記錄時的綁定者（＝登入者） |
+| `device_id` | uuid → `devices` | 食物秤 |
+| `session_id`、`session_version` | uuid、int | 吃前擷取時的 H4 綁定快照 |
+| `after_session_id`、`after_session_version` | uuid、int，可 NULL | 吃後擷取時的快照 |
+| `status` | text CHECK | `open`／`complete`／`incomplete`／`cancelled` |
+| `local_date` | date | 吃前記錄的台北日期 |
+| `deadline_at` | timestamptz | 第 5 節 |
+| `before_g`、`before_at` | numeric、timestamptz | |
+| `after_g`、`after_at` | numeric、timestamptz，可 NULL | |
+| `eaten_g` | numeric，可 NULL，≥ 0 | |
+| `eaten_basis` | text CHECK，可 NULL | `scale`／`container_type`／`container_weight`／`ignore_container`／`manual` |
+| `container_type_id`、`container_weight_g` | 可 NULL | 補記時使用的值 |
+| `food_name` | text，可 NULL | 標記時的名稱快照 |
+| `nutrition_source` | text CHECK，可 NULL | `database`／`ai_estimate`／`manual` |
+| `food_id` | uuid → `food_catalog`，可 NULL | |
+| `ai_estimate_key` | text → `food_ai_estimates`，可 NULL | |
+| `per100_kcal`、`per100_kcal_raw`、`per100_protein_g`、`per100_fat_g`、`per100_carb_g` | numeric，可 NULL | 標記時的每 100 g 快照 |
+| `kcal`、`kcal_raw`、`protein_g`、`fat_g`、`carb_g` | numeric，可 NULL | `eaten_g × per100 / 100`，四捨五入到 0.1；`eaten_g` 或標記變動時重算 |
+| `before_request_id`、`after_request_id` | uuid，UNIQUE | 冪等 |
+| `created_at`、`updated_at` | timestamptz | |
+
+索引：`(user_id, local_date)`、`(status, deadline_at)`。RLS 開啟、`anon`／`authenticated` 無權限，與 `food_catalog` 相同。寫入以 RPC 在單一交易完成（H4 D6）。
+
+### `food_ai_estimates`
+
+`cache_key` text PK（`prompt_version:model:name`）、`name`、`per_100g` jsonb、`confidence`、`model`、`prompt_version`、`response_sha256`、`estimated_at`、`created_by` uuid → `app_users`。只新增，不覆寫。
+
+### `food_container_types`
+
+`id`、`name`、`ref_weight_g`、`source`（例如「pi-an 實測 n 個，2026-12-xx」）。數值來自實測（F8），沒有量到前不建資料。
+
+## 8. 錯誤碼
+
+| HTTP | code | 情況 | App 提示 |
 |---|---|---|---|
-| 1 | 放容器，按「歸零」 | `POST /app/api/scales/food/tare` | 擷取穩定毛重 → 這台秤的 `tare_g`（記憶體，`FOOD_TARE_TTL_S` 秒後失效） |
-| 2 | 放食物，等穩定，按「記錄」 | `POST /app/api/food/records` `{"weigh_method": "tare_net"}` | `amount_g = gross − tare`，寫入 `tare_g`、`weight_before_g = gross` → `pending` |
-| 3 | 選食品，按「加入紀錄」 | `POST /app/api/food/records/{id}/confirm` | 同 4.1 |
+| 401 | `UNAUTHENTICATED` | 沒登入 | 重新登入 |
+| 404 | `NOT_FOUND` | 紀錄不存在或不是自己的 | — |
+| 409 | `NOT_SCALE_OWNER` | 不是目前綁定者（含未綁定） | 先按「換成我」 |
+| 409 | `NOT_STABLE` | 讀值不穩定，或換人後還沒有新讀值 | 等待穩定再按 |
+| 409 | `INVALID_STATE` | 狀態不允許（例如已完成還按吃完、逾期後按吃完） | 重新整理；逾期改用補記 |
+| 409 | `REQUEST_CONFLICT` | 同 `request_id` 不同內容 | 重新操作 |
+| 409 | `ESTIMATE_NEEDS_REVIEW` | 未確認的 AI 估算直接使用 | 確認數值後再存 |
+| 422 | `SCALE_EMPTY` | 秤上沒有東西 | 放上食物 |
+| 422 | `AFTER_GT_BEFORE` | 吃後 > 吃前 | 請確認是同一份 |
+| 422 | `NEGATIVE_AMOUNT` | 補記算出負值 | 檢查容器重量 |
+| 422 | `FOOD_NOT_FOUND` | `food_id`／`ai_estimate_id` 不存在 | 重新搜尋 |
+| 422 | `ESTIMATE_REJECTED` | AI 估算被擋下（帶 `reason`） | 手動輸入 |
+| 422 | `VALIDATION_ERROR` | 欄位格式錯誤 | — |
+| 503 | `SCALE_OFFLINE` | 讀值超過 `FOOD_READING_MAX_AGE_S` 秒沒更新 | 檢查食物秤 |
+| 503 | `ESTIMATE_UNAVAILABLE` | Groq 無法連線、429 | 稍後再試或手動輸入 |
 
-### 4.3 沒有秤（搜尋＋參考份量）
+## 9. 參數
 
-`POST /app/api/food/records` `{"weigh_method": "none", "food_id": ..., "servings": 1}` → `amount_g = reference_serving_g × servings`，`amount_basis = reference_serving`，直接 `pending`。
+以下數值都還沒有經過實測，是可以調整的參數（Illustrative）：
 
-### 4.4 共同規則
-
-- **擷取條件**：最新讀值必須 `online`、`stable`，且 `age_s ≤ FOOD_CAPTURE_MAX_AGE_S`；否則回錯誤，前端提示「請等讀值穩定」，**不得退而使用不穩定的值**。
-- **前端不送重量**：上面 API 的 body 都沒有重量欄位。唯一例外是確認前手動修改 `amount_g`，此時會標成 `manual`。
-- **冪等**：建立紀錄的 POST 帶 `Idempotency-Key` 標頭（UUID）；同一個 key 重送時回傳原本的紀錄，不重複建立。
-- **擷取者必須是綁定者**：吃前、吃後、Tare 都要求登入者等於食物秤目前的綁定者（H4 binding），否則回 `409 not_scale_owner`，畫面提示「請先用 Discord `/switch-user`」。網頁不提供切換按鈕（H4 D7）。
-- **讀值不跨人**：擷取的讀值 `observed_at` 必須晚於目前 session 的開始時間（H4-15、H4-22），否則視同 `scale_not_stable`。
-- 取消：`POST /app/api/food/records/{id}/cancel`（`weighing`／`suspended`／`pending` → `cancelled`）。不提供刪除，與水秤一致。
-
-### 4.5 量測中換人（回覆 H4 D3）
-
-| 模式 | 換人時 | 換回原主人時 |
+| 參數 | 預設 | 用途 |
 |---|---|---|
-| `tare_net` | 虛擬歸零值立即失效（與 session version 綁定）；還沒按「記錄」就不產生紀錄。新主人要重新 Tare | 不恢復，原主人也要重新 Tare |
-| `before_after` | `weighing` → `suspended`，保留 owner、`session_id`／`session_version` 快照與吃前重量 | `suspended` → `weighing`，原主人可以按「吃完量」，只採用換回之後的穩定讀值 |
-| 已 `pending` 的紀錄 | 不受影響，仍屬原主人，只有原主人能確認（H4-09） | — |
+| `FOOD_READING_MAX_AGE_S` | 2 | 擷取時讀值最舊幾秒 |
+| `FOOD_EMPTY_G` | 5 | 低於這個毛重視為秤上沒有東西 |
+| `FOOD_MAX_EATEN_G` | 5000 | 手動輸入上限（與 `nutrition_estimate.GRAMS_MAX` 相同） |
+| `FOOD_AFTER_DEADLINE_LOCAL` | 04:00 | 第 5 節（待 `pi` 確認；原定案 00:00） |
 
-- **期限**：與 H4 D4 一致，以 Asia/Taipei 日期為界。吃前當天午夜前沒有量吃後的 `weighing`／`suspended` 紀錄標為 `incomplete`，不計入營養、隔天不能復活。
-- **提醒**：量吃前之後滿 `FOOD_MEAL_REMIND_MIN` 分鐘提醒本人一次「還要量吃後嗎？」與「取消這次」，不自動作廢。
-- 例：12:00 U1 量吃前 620 g → 12:10 U2 換人並用秤（U1 的紀錄 `suspended`，通知 U1）→ 12:40 U1 換回 → U1 量吃後 180 g → 只有一筆 U1 的 `pending`，`amount_g = 440`。
+## 10. 驗收案例
 
-## 5. 查詢
-
-| Method | Path | 說明 |
+| ID | 情境 | 預期 |
 |---|---|---|
-| GET | `/app/api/food/search?q=白飯` | 搜尋 `food_catalog`，回傳名稱、每 100 g 營養、參考份量、來源 |
-| GET | `/app/api/food/today` | 今日（Asia/Taipei）`confirmed` 紀錄的四項營養合計與列表，另附 `weighing`／`pending` 待處理清單 |
-| GET | `/app/api/food/records/{id}` | 單筆紀錄（只能看自己的） |
+| F-01 | U1 換成我 → 吃前 612 g → 吃後 227 g | 一筆 U1 `complete`，`eaten_g` 385 |
+| F-02 | U2（非綁定者）按記錄 | 409 `NOT_SCALE_OWNER`，不建紀錄 |
+| F-03 | U1 吃前 → U2 換成自己並記錄自己的 → U1 換回 → U1 吃後 | 兩筆各自正確，U1 的 `eaten_g` 不受 U2 影響 |
+| F-04 | U1 吃前 → U2 換人 → U1 沒換回就按吃完 | 409 `NOT_SCALE_OWNER` |
+| F-05 | 換人後 5 秒內（Worker 還沒查到新版本）就按記錄 | 409 `NOT_STABLE`，稍後成功 |
+| F-06 | 讀值不穩定／秤離線／秤上沒東西 | 409 `NOT_STABLE`／503 `SCALE_OFFLINE`／422 `SCALE_EMPTY` |
+| F-07 | 吃後 > 吃前 | 422 `AFTER_GT_BEFORE`，紀錄仍 `open` |
+| F-08 | 同一 `request_id` 重送吃前、吃後 | 只建一筆，回原結果 |
+| F-09 | 23:30 吃前，00:40 吃後 | 成功，算在前一天（F5 通過時） |
+| F-10 | 吃前後，到截止時間還沒記吃後 | 變 `incomplete`，不計入；之後按吃完回 409；四種補記都能完成 |
+| F-11 | 標記資料庫食物，之後改標 AI 估算，再撤銷 | 營養依最新標記重算；撤銷後不計入合計 |
+| F-12 | AI 估算 confidence 非 high，直接使用 | 409 `ESTIMATE_NEEDS_REVIEW`；確認不改存為 `ai_estimate`，改過存為 `manual` |
+| F-13 | 查別人的紀錄 | 404 |
 
-`/app/api/food/today` 合計時，缺少某項營養的紀錄要在 `warnings` 標出 `missing_nutrient`，**不可當成 0**（`agent-tools.md` 的缺失 vs 0 規則）。
+## 11. 與 v0.1 的差異
 
-## 6. 資料表草案
-
-實際 schema 以 `database/migrations/` 的 PR 為準。
-
-### `food_catalog`（食品資料庫，H3 交付第 2 項）
-
-| 欄位 | 型別 | 說明 |
-|---|---|---|
-| `id` | uuid PK | |
-| `source` | text | 例：`tfda`（衛福部食藥署食品營養成分資料庫） |
-| `source_code` | text | 來源資料庫中的編號；`(source, source_code)` 唯一 |
-| `source_version` | text | 匯入的資料版本 |
-| `name_zh` | text | |
-| `category` | text | |
-| `kcal_per_100g`、`protein_g_per_100g`、`carb_g_per_100g`、`fat_g_per_100g` | numeric，可為 NULL | 來源沒有的值保持 NULL，不補 0 |
-| `reference_serving_g` | numeric，可為 NULL | 參考份量 |
-| `reference_serving_label` | text | 例：「一碗」 |
-| `imported_at` | timestamptz | |
-
-### `food_records`（食物紀錄，H3 交付第 3 項）
-
-| 欄位 | 型別 | 說明 |
-|---|---|---|
-| `id` | uuid PK | |
-| `user_id` | uuid → `app_users` | 用秤：擷取時食物秤的綁定者；不用秤：登入者（F5） |
-| `session_id`、`session_version` | uuid、int，可為 NULL | 擷取時的 H4 binding 快照（不用秤時為 NULL），之後不變 |
-| `device_id` | uuid → `devices`，可為 NULL | 沒有秤時為 NULL |
-| `idempotency_key` | uuid，唯一 | |
-| `status` | text | `weighing`／`suspended`／`pending`／`confirmed`／`cancelled`／`incomplete` |
-| `weigh_method` | text | `before_after`／`tare_net`／`none` |
-| `weight_before_g`、`weight_after_g`、`tare_g` | numeric，可為 NULL | 擷取到的原始毛重，保留供追溯與 E1 |
-| `amount_g` | numeric，可為 NULL | 吃下（或秤得）的重量；`weighing` 時為 NULL |
-| `amount_basis` | text | `scale`／`reference_serving`／`manual` |
-| `food_id` | uuid → `food_catalog`，可為 NULL | 確認前可為 NULL |
-| `food_name` | text | 確認時的名稱快照 |
-| `kcal`、`protein_g`、`carb_g`、`fat_g` | numeric，可為 NULL | 確認時由後端計算的快照：`amount_g × 每 100 g 數值 / 100` |
-| `nutrition_basis` | text | `catalog`／`estimated` |
-| `nutrition_source` | text | 例：`tfda:<source_code>@<source_version>` |
-| `warnings` | jsonb | 例：`["negative_amount", "manual_override"]` |
-| `started_at`、`measured_at`、`confirmed_at`、`created_at` | timestamptz | |
-
-**來源標記**（對應 Web App「秤重／參考份量／估算」標籤）：`amount_basis` 說明重量怎麼來，`nutrition_basis` 說明營養怎麼來，兩者分開。例如便當用秤量了吃掉的重量（`scale`），但混合餐沒有可靠的每 100 g 數值，營養就是 `estimated`。
-
-## 7. 待討論
-
-1. **H4 對接**：F5、F6 已在 PR #5 提出。另需確認 Discord 是否也要有 `/food` 流程，以及換人時由誰通知食物秤的暫停事件（水秤是 Discord Receiver）。
-2. **同一位綁定者同時多筆**：同一人可以有多筆 `weighing`（例如午餐、點心），但同一時間只有一個虛擬歸零值。
-3. **混合餐營養**：`food_catalog` 若沒有合適的「餐點」品項，要用什麼有來源的估算方式？在決定之前，`estimated` 的數值不得由 LLM 產生。
-4. **拍照辨識**：維持 Web App 計畫的「未來功能」，本 contract 不含。未來若加入，結果一律標 `estimated`，並需使用者確認。
-5. Sensor Key 是否和水秤共用一把，還是每台裝置各一把。
-
-## 8. 可設定參數（皆為 Illustrative，尚未經 E1 驗證）
-
-| 參數 | 草案值 | 說明 |
-|---|---|---|
-| `FOOD_LIVE_INTERVAL_S` | 0.5 | Worker 推送間隔（H3 文件建議約 2 Hz） |
-| `FOOD_LIVE_STALE_S` | 3 | 超過此秒數沒有讀值視為離線 |
-| `FOOD_CAPTURE_MAX_AGE_S` | 1.5 | 擷取時讀值的最大年齡 |
-| `FOOD_TARE_TTL_S` | 600 | 虛擬歸零的有效時間（換人時也會失效） |
-| `FOOD_MEAL_REMIND_MIN` | 60 | 量吃前之後多久提醒一次 |
-| `FOOD_MIN_AMOUNT_G` | 2 | 小於此值加 `near_zero` 警告（沿用 PR #2 `FoodScale` 的 `min_net_g`） |
-| 穩定判定 `window`／`tolerance_g` | 3／2.0 g | 沿用 PR #2 的 `hardware/README.md` |
-
-## 9. 錯誤碼
-
-`detail` 使用固定字串，方便前端判斷：
-
-| HTTP | `detail` | 情況 |
-|---|---|---|
-| 409 | `scale_offline` | 超過 `FOOD_LIVE_STALE_S` 沒有讀值 |
-| 409 | `scale_not_stable` | 最新讀值不穩定或太舊 |
-| 409 | `not_scale_owner` | 登入者不是食物秤目前的綁定者 |
-| 409 | `scale_unbound` | 食物秤目前沒有綁定任何人（H4-03） |
-| 409 | `not_tared` | `tare_net` 但沒有有效的歸零值 |
-| 409 | `invalid_state` | 例：對 `confirmed` 或 `suspended` 紀錄按「吃完量」 |
-| 422 | `negative_amount` | 吃後比吃前重（可能放錯東西），紀錄不變，請使用者重量 |
-| 404 | `not_found` | 紀錄不存在**或不屬於這個使用者**（不透露是哪一種） |
-| 404 | `food_not_found` | `food_id` 不存在 |
-
-## 10. 對 H3 程式（PR #2）的影響
-
-- `hardware/` 的 `Scale`、濾波、校正可以直接重用；新增常駐的 Food Scale Worker，負責推送 `food-live`。
-- `FoodScale.tare()`／`measure()` 的本機流程保留給 CLI 測試與 E1 實驗；Web App 流程改由後端做歸零與相減（F2）。
-- `food_measurements_*.jsonl` 的 `food_weight_measured` 草案格式不再是上傳格式，只作為本機實驗紀錄。
-
-## Next Action
-
-`pi` 確認 F1–F5 與第 7 節 → 確認後依序：`food_catalog`＋匯入腳本 → `food_records` migration → `food-live` 與 Worker → `/app/api/food/*` → 接 `Food.jsx`。
+- 刪除：虛擬歸零（Tare）、`tare_net`／`before_after` 兩種模式、量測中暫停／恢復（舊 F2、F3、F6）、`FOOD_TARE_TTL_S`、沒有秤的「搜尋＋參考份量」紀錄（MVP 不做）。
+- 即時讀值改用 `scale-live.md`，刪除本檔自訂的 `/internal/sensor/food-live`。
+- 新增：補記四種方式、AI 估算、營養來源、04:00 截止提議、`food_ai_estimates`、`food_container_types`。
+- 錯誤碼改成大寫，與 `pi` 的用法（`NOT_SCALE_OWNER`、`NOT_STABLE`）一致。
