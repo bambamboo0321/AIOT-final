@@ -12,7 +12,7 @@ from datetime import datetime, timezone
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from nutrition_estimate import (  # noqa: E402
-    EstimateRejected, NUTRIENTS, build_request, estimate_per_100g,
+    EstimateRejected, NUTRIENTS, build_request, estimate_per_100g, needs_review,
     normalize_name, parse_answer, scale_to_grams,
 )
 
@@ -183,6 +183,11 @@ class TestEstimateAndScale(unittest.TestCase):
         with self.assertRaises(EstimateRejected) as ctx:
             estimate_per_100g("炒飯")
         self.assertEqual(ctx.exception.reason, "NO_API_KEY")
+
+    def test_needs_review_unless_high(self):
+        self.assertFalse(needs_review(run(answer(confidence="high"))))
+        self.assertTrue(needs_review(run(answer(confidence="medium"))))
+        self.assertTrue(needs_review(run(answer(confidence="low"))))
 
     def test_all_nutrients_present(self):
         rec = scale_to_grams(run(answer()), 100)

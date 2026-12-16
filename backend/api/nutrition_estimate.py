@@ -260,3 +260,12 @@ def scale_to_grams(est: Estimate, grams: float) -> dict:
         "nutrition_source": est.source,
         "estimate": asdict(est),
     }
+
+
+def needs_review(est: Estimate) -> bool:
+    """Only `high` confidence was reliable in the 2026-12-16 evaluation (8/8 within 20 %).
+
+    For anything else the UI should show the values as editable and ask the user
+    to confirm or correct them before saving.
+    """
+    return est.confidence != "high"

@@ -39,6 +39,8 @@ except EstimateRejected as exc:
 
 - `estimate_cache` 可以是 dict，或包一層存到資料表（建議 `food_ai_estimates`，以快取鍵為主鍵）。
 - `food_records.nutrition_source`：`'catalog' | 'ai_estimate' | 'manual'`；營養統計需能分開 catalog 與 ai_estimate 小計。
+- **選擇狀態（已決定，2026-12-16）**：資料庫查不到、要用 AI 估算時，請使用者先選「生／熟／乾燥」，把狀態接在名稱後再送出，例如 `estimate_per_100g("樹豆（乾燥）", ...)`。實驗中誤差最大的 4 種都是生熟狀態不明。
+- **確認規則（已決定）**：`needs_review(est)` 為 True（confidence 不是 high）時，數值以可編輯欄位顯示，使用者確認或修改後才儲存；high 也要標示「AI 估算」並可撤銷。
 - `GROQ_API_KEY` 由 pi 加入 Pi 的 secrets 與 API 容器環境，不進程式碼或 GitHub。
 
 ## 測試
