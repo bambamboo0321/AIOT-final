@@ -1,7 +1,7 @@
 # H4（兩台秤換人）正式上線計畫
 
 > 2026-12-16｜負責：Web App／部署對話（`pi` 操作）｜協調：水秤 Worker 對話、組員追蹤對話
-> 狀態：B1–B4 完成（2026-12-16 21:19）；B5 驗證進行中；B6（Worker 切換）待水秤 Worker 對話。
+> 狀態：B1–B5 完成（2026-12-16 21:24）；B6（Worker 切換）待水秤 Worker 對話。
 > 依據：[`docs/team/h4-decisions.md`](../../docs/team/h4-decisions.md)、`contracts/h4-scales.md`、`database/h4-fields.md`（PR #11）、`hardware/water_worker/README.md`（`feat/h4-water-worker`）。
 
 ## 0. 誰負責哪一段
@@ -60,6 +60,7 @@ B1–B5 完成時，**舊流程照常運作**（新端點存在但沒人呼叫�
 | B1 預檢（12-16 20:58） | 部分唯一索引 `idx_water_sensor_event_id … WHERE (sensor_event_id IS NOT NULL)` ✅；`water_records` 無觸發器 ✅；`water_scale_01` 存在 ✅ |
 | B2 migration | 預檢時發現**已套用**（`h4` schema、`source_event_id`、5 個 RPC 都在）。核對：綁定為初始狀態（version 0）、無成員、無事件、無 H4 寫入紀錄；5 個函式本體 md5 與 repo（`7b95da8`＝`5e4d2e8`）一致；`service_role` 可執行、`anon` 不可 ✅ |
 | B4 api 重建（12-16 21:19，PR #16，TS=`20261216_211620`） | `webapp.env` 加 `H4_ENABLED=true`、`WEBAPP_ORIGIN=https://smartintake.bambamboo.xyz`；log `H4 scale routes enabled` ✅；`/health` 200、`/app/api/scales/status`／`switch` 未登入 401、`/internal/sensor/*` 無 Key 403、8080 走不到 `/internal/sensor/*`（404）✅。回滾：`backups/api-pre-h4-20261216_211620.tar.gz`、image `api-smartintake-api:pre-h4-20261216_211620`、`secrets/webapp.env.pre-h4-20261216_211620` |
+| B5 驗證（12-16 21:24） | 正式網址：組員換成自己 → pi 換回，`h4.binding` version 3、owner bambamboo ✅；Discord `/water` 回歸 ✅ |
 | Mac 實測（12-16 21:14） | 正式庫第一次綁定 → pi（version 1）✅；Discord `/water` 回歸 ✅ |
 | B3 成員（12-16 21:07） | `bambamboo`（pi）、`波吉王子`（pi-57）、`Coffee__YA3`（pi-an）。T1–T5 未加入（E3 需要時再加） |
 
