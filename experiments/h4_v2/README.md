@@ -110,12 +110,14 @@ Web 只用已驗證 Cookie 內的 uid 對應 app_users.id。Discord 只信任已
 .venv/bin/python -m experiments.h4_v2.scales_lab
 ```
 
+本機 Web 換人預設只接受 Origin 為 `http://127.0.0.1:18088`。若設定 WEBAPP_ORIGIN，請同步調整 curl 的 Origin。
+
 將啟動時印出的四行測試變數貼到第二個終端機。Cookie 一小時有效，服務重啟後憑證重建。只使用合成資料。以下從未綁定開始，先由 T1 在 App 接手，再由 T2 在 Discord 接手。
 
 ```sh
 base=http://127.0.0.1:18088
 curl -s -b "si_session=$T1" "$base/app/api/scales/status"
-curl -s -b "si_session=$T1" -H 'Content-Type: application/json' \
+curl -s -b "si_session=$T1" -H "Origin: $base" -H 'Content-Type: application/json' \
   -d "{\"request_id\":\"$(uuidgen)\",\"expected_version\":0}" "$base/app/api/scales/switch"
 curl -s -H "X-SmartIntake-Internal-Key: $RECEIVER" -H 'Content-Type: application/json' \
   -d "{\"discord_user_id\":\"$DID_T2\"}" "$base/internal/discord/h4/scales/status"
@@ -124,4 +126,4 @@ curl -s -H "X-SmartIntake-Internal-Key: $RECEIVER" -H 'Content-Type: application
 curl -s -b "si_session=$T1" "$base/app/api/scales/status"
 ```
 
-[本機驗證結果](scales-results.txt) 通過 46 項（本輪新增 12 項，另有 1 項 Starlette／AnyIO 棄用警告）。涵蓋並發、重送、非成員、代選、多人暫停、恢復及鎖逾時。Worker 原 12 個情境在 FakeServer 與 FastAPI＋PostgreSQL 各通過 12 項。另以本機 HTTP 呼叫四個入口，確認 T1 能讀到 T2 接手後的 v2。沒有執行實機 E3。
+[本機驗證結果](scales-results.txt) 通過 53 項（另有 1 項 Starlette／AnyIO 棄用警告）。涵蓋並發、重送、非成員、代選、多人暫停、恢復及鎖逾時。Worker 原 12 個情境在 FakeServer 與 FastAPI＋PostgreSQL 各通過 12 項。另以本機 HTTP 呼叫四個入口，確認 T1 能讀到 T2 接手後的 v2。沒有執行實機 E3。

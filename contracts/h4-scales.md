@@ -11,6 +11,7 @@
 | POST /internal/discord/h4/scales/status | 已驗簽的 Receiver | discord_user_id |
 | POST /internal/discord/h4/scales/switch | 已驗簽的 Receiver | discord_user_id、request_id、expected_version |
 
+- Web 換人必須帶唯一的 Origin，與設定 WEBAPP_ORIGIN（例如 `https://smartintake.bambamboo.xyz`，不含路徑或結尾斜線）完全一致。缺少、重複或不符均回 403 INVALID_ORIGIN。不得取用後端 HTTP 網址或代理標頭推測來源。狀態查詢與 Discord 不需 Origin。
 - Web 驗證 si_session 簽章與期限，以 uid 對應 app_users.id。實驗以合成 UUID 對應成員。沒有 uid 時不回退到 did。瀏覽器不提供 actor、owner、目標 ID 或內部金鑰。
 - Receiver 驗證 Discord 簽章後從互動本人取 17–20 位數字字串 discord_user_id，以 X-SmartIntake-Internal-Key 呼叫內部入口。服務端映射至同一成員。不得使用指令參數指定身分。內部入口不對瀏覽器開放，正式 Receiver 驗簽仍需整合測試。
 - 兩端都檢查場域成員。只能切換為本人。request_id 是單次操作的 UUID，expected_version 是畫面上看到的非負整數版本。Discord 重送同一互動須沿用同一 UUID。未列出的 JSON 欄位拒絕。

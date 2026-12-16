@@ -1,4 +1,6 @@
 """Local H4 adapters for a signed Web session and a trusted Discord Receiver."""
+import os
+from urllib.parse import urlsplit
 from secrets import compare_digest
 from typing import Literal
 from uuid import UUID, uuid4
@@ -37,7 +39,16 @@ class Snapshot(BaseModel):
     my_water_state: Literal["idle", "lifted", "suspended"]
 
 
-def router(connect, session_secret, receiver_key):
+def router(connect, session_secret, receiver_key, webapp_origin=None):
+    origin = webapp_origin if webapp_origin is not None else os.getenv("WEBAPP_ORIGIN", "")
+    parsed = urlsplit(origin)
+    if (parsed.scheme not in ("http", "https") or not parsed.hostname or parsed.username is not None
+            or origin != f"{parsed.scheme}://{parsed.netloc}" or "*" in origin
+            or any(c.isspace() for c in origin)):
+        raise ValueError("WEBAPP_ORIGIN must be a single HTTP(S) origin without a path")
+    # Validate the optional port at startup, never infer the origin from proxy headers.
+    if parsed.port == 0:
+        raise ValueError("Invalid WEBAPP_ORIGIN port")
     routes = APIRouter(tags=["H4 scales"])
 
     def web_actor(request: Request):
@@ -90,8 +101,7 @@ def router(connect, session_secret, receiver_key):
     @routes.post("/app/api/scales/switch")
     def web_switch(body: Switch, request: Request, response: Response,
                    uid: UUID = Depends(web_actor)) -> Snapshot:
-        origin = request.headers.get("origin")
-        if origin and origin != str(request.base_url).rstrip("/"):
+        if request.headers.getlist("origin") != [origin]:
             raise HTTPException(403, "INVALID_ORIGIN")
         return operate(uid, response, body)
 

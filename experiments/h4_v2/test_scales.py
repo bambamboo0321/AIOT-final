@@ -12,6 +12,7 @@ from backend.api.webapp import SESSION_COOKIE, sign_session
 from .api import create_app
 from .pg_fixture import cluster, connections
 
+ORIGIN = "https://smartintake.example.test"
 WEB = "/app/api/scales/"
 BOT = "/internal/discord/h4/scales/"
 DEVICE = "/internal/sensor/devices/water_scale_01/"
@@ -28,7 +29,7 @@ def did(n):
 def cookie(n, seconds=600):
     uid = f"00000000-0000-4000-8000-{n:012d}"
     token = sign_session({"uid": uid, "did": did(n), "exp": int(time()) + seconds}, "web-key")
-    return {"Cookie": f"{SESSION_COOKIE}={token}"}
+    return {"Origin": ORIGIN, "Cookie": f"{SESSION_COOKIE}={token}"}
 
 
 def command(version):
@@ -51,7 +52,7 @@ def client(cluster, db):
     connect = partial(psycopg.connect, host=cluster, hostaddr="", port=5432,
                       user="h4", dbname="postgres", connect_timeout=3)
     app = create_app(connect, {}, "worker-key", session_secret="web-key",
-                     receiver_key="receiver-key")
+                     receiver_key="receiver-key", webapp_origin=ORIGIN)
     with TestClient(app) as c:
         yield c
 
@@ -209,7 +210,7 @@ def test_multiple_paused_owners(client):
 def test_session_uid_is_authoritative(client):
     def switch(**claims):
         token = sign_session(dict(exp=int(time()) + 600, **claims), "web-key")
-        return client.post(WEB+"switch", headers={"Cookie": f"{SESSION_COOKIE}={token}"},
+        return client.post(WEB+"switch", headers={"Origin": ORIGIN, "Cookie": f"{SESSION_COOKIE}={token}"},
                            json=command(0))
 
     assert switch(did=did(1)).status_code == 401
@@ -218,3 +219,30 @@ def test_session_uid_is_authoritative(client):
     result = switch(uid="00000000-0000-4000-8000-000000000002", did=did(1))
     assert result.json()["owner"] == "T2"
     assert bot(client, 2).json()["is_mine"]
+
+
+def test_https_origin_behind_http_proxy(client):
+    headers = {**cookie(1), "Host": "api:8000", "X-Forwarded-Proto": "http"}
+    response = client.post(WEB+"switch", headers=headers, json=command(0))
+    assert response.status_code == 200 and response.json()["is_mine"]
+
+
+@pytest.mark.parametrize("origins", [
+    [], ["null"], ["http://testserver"], [ORIGIN + ".invalid"], [ORIGIN, ORIGIN],
+])
+def test_origin_rejected_before_switch(client, origins):
+    headers = [("Cookie", cookie(1)["Cookie"]), ("X-Forwarded-Host", "smartintake.example.test")]
+    headers.extend(("Origin", value) for value in origins)
+    response = client.post(WEB+"switch", headers=headers, json=command(0))
+    assert response.status_code == 403 and response.json()["detail"] == "INVALID_ORIGIN"
+    assert client.get(WEB+"status", headers={"Cookie": cookie(1)["Cookie"]}).json()["version"] == 0
+
+
+def test_origin_from_environment(monkeypatch):
+    monkeypatch.delenv("WEBAPP_ORIGIN", raising=False)
+    for config in (None, "*", "https://example.test/app", "https://example.test:bad"):
+        with pytest.raises(ValueError):
+            create_app(None, {}, "worker", session_secret="web", receiver_key="bot",
+                       webapp_origin=config)
+    monkeypatch.setenv("WEBAPP_ORIGIN", ORIGIN)
+    create_app(None, {}, "worker", session_secret="web", receiver_key="bot")

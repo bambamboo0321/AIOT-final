@@ -6,6 +6,7 @@ from time import time
 
 import psycopg
 import uvicorn
+import os
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from backend.api.webapp import sign_session
@@ -26,7 +27,8 @@ def main():
         secret = token_urlsafe()
         receiver = token_urlsafe()
         worker = token_urlsafe()
-        app = create_app(connect, {}, worker, session_secret=secret, receiver_key=receiver)
+        app = create_app(connect, {}, worker, session_secret=secret, receiver_key=receiver,
+                         webapp_origin=os.getenv("WEBAPP_ORIGIN", "http://127.0.0.1:18088"))
         app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
         print("Disposable lab only. Use these assignments in a second shell:")
         for name, did, uid in members:
