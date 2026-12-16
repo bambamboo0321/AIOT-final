@@ -62,7 +62,7 @@ Sensor Worker（host，systemd）
 |---|---|
 | 1. 同步 Pi 程式 | ✅ PR #3（2026-12-15） |
 | 2. Discord OAuth 登入 | ✅ Mac 本機實測登入成功（2026-12-15 10:42，`feat/web-app`） |
-| 5. 部署到 Pi | 🟡 2026-12-16：api 重建 ✅、Nginx 8080 ✅、Discord 回歸 ✅（目標 2,250、AI 用個人目標）；Cloudflare hostname／Discord Redirect 進行中。回滾 TS=`20261215_173251` |
+| 5. 部署到 Pi | ✅ 2026-12-16 上線：https://smartintake.bambamboo.xyz（api 重建、Nginx 8080、Cloudflare hostname、Discord Redirect；Discord 回歸通過）。回滾 TS=`20261215_173251`，步驟見 `deploy/web-app/README.md` |
 | 4. 問 AI（FastAPI → P1-6） | ✅ Mac 連 Pi n8n 實測回答正確（2026-12-15 17:02）。已知：Agent 不知道個人目標（statistics 未回傳），部署時一併修正 |
 | 3. 三分頁介面＋今日飲水＋杯墊確認＋個人資料／飲水目標 | ✅ Mac 本機以真實資料實測通過（2026-12-15 11:54；模擬杯墊事件、目標儲存；service_role 權限見 `database/migrations/20261215_webapp_profile_grants.sql`） |
 

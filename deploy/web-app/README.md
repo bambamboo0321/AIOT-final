@@ -1,0 +1,53 @@
+# Web App 部署紀錄與回滾（Raspberry Pi）
+
+> 首次上線：2026-12-16｜網址：https://smartintake.bambamboo.xyz
+
+## 架構
+
+```
+smartintake.bambamboo.xyz（Cloudflare Tunnel）
+  → smartintake-webhook-proxy:8080（Nginx，只轉 /app/）
+    → smartintake-api:8000
+        /app/api/*  Web App API（Session 登入）
+        /app/*      前端（~/smartintake/web-dist 唯讀掛載）
+```
+
+port 80（`smartintake-hook.bambamboo.xyz`：N2 webhook、Discord interactions）不變。
+
+## 更新流程（之後改版）
+
+1. Mac：`git checkout main && git pull`；`cd frontend/web && npm run build`
+2. Mac：`tar czf /tmp/si-web-deploy.tgz -C backend/api app.py webapp.py Dockerfile requirements.txt compose.yaml -C ../../frontend/web dist` → `scp` 到 Pi `/tmp/`
+3. Pi：備份 `tar czf ~/smartintake/backups/api-pre-<版本>-$TS.tar.gz -C ~/smartintake api`、`docker tag api-smartintake-api:latest api-smartintake-api:pre-<版本>-$TS`
+4. Pi：解壓到 `~/smartintake/deploy-web`，`diff` 確認後複製到 `~/smartintake/api`、`web-dist`
+5. Pi：`cd ~/smartintake/api && docker compose up -d --build`；檢查 `/health`、`/app/`、Discord `/water`
+6. 只改前端時：只需更新 `~/smartintake/web-dist`，不必重建容器
+
+## 秘密與設定（Pi，不進 git）
+
+- `~/smartintake/secrets/webapp.env`：`DISCORD_CLIENT_ID`、`DISCORD_CLIENT_SECRET`、`WEBAPP_SESSION_SECRET`、`WEBAPP_BASE_URL`、`N8N_AGENT_WEBHOOK_URL`、`SMARTINTAKE_AGENT_WEBHOOK_KEY`
+- Discord OAuth2 Redirects：`https://smartintake.bambamboo.xyz/app/api/auth/callback`（另保留 localhost 開發用）
+- Nginx 新增區塊：[`nginx-webapp.conf`](nginx-webapp.conf)
+
+## 回滾到上線前（TS=20261215_173251）
+
+```bash
+# api 程式與 image
+cd ~/smartintake && rm -rf api && tar xzf backups/api-pre-web-20261215_173251.tar.gz
+docker tag api-smartintake-api:pre-web-20261215_173251 api-smartintake-api:latest
+cd api && docker compose up -d --no-build
+# Nginx（以 cat 覆寫，保留單檔掛載的 inode）
+cat ~/smartintake-webhook-proxy/default.conf.pre-web-20261215_173251 > ~/smartintake-webhook-proxy/default.conf
+docker exec smartintake-webhook-proxy nginx -s reload
+```
+Cloudflare 的 `smartintake` hostname 可在後台刪除。
+
+## 上線驗證紀錄（2026-12-16）
+
+| 項目 | 結果 |
+|---|---|
+| api `/health`、`/app/`、`/app/api/me`（401）、login（302）、internal 無 Key（403） | ✅ |
+| 8080：`/app/` 200、`/internal/*` 404、`/health` 404；port 80 `/app/` 404 | ✅ |
+| Discord `/water` 今日目標 2,250（新目標規則）、30 天統計不變 | ✅ |
+| Discord 問 AI 使用個人目標 2,250 ml | ✅ |
+| https://smartintake.bambamboo.xyz 登入 | ✅ |
