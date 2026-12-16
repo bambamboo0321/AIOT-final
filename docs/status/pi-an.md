@@ -1,53 +1,51 @@
 # pi-an 狀態
 
-更新：2026-12-16 21:20
+更新：2026-12-16 22:30
 任務：H3 第二台食物秤（硬體 B）與食物紀錄
-Branch：`docs/h3-food-contract`（PR #15）、`feat/h3-food-live`（PR #17），皆等 review；`feat/h3-e1-accuracy`（僅本機，尚未 push）
+Branch：`docs/interactions-food-link`（PR #21）、`db/revoke-public-table-grants`（PR #22）、`db/food-records`（PR #23），都在等 review；`feat/h3-e1-accuracy` 只在本機，還沒 push
 
 ## 完成
 
-- 2026-12-14 H3 驗收（第 2 節）全部通過：`id` 含 `gpio`、`smartintake-dev`；`shared/` 可寫；GPIO 5／6 為 `consumer="lg"`，17／27 空閒。
-- 2026-12-14 硬體 B raw 測試兩次（`shared/h3/raw_20261214_*.log`）。第二次：空載 478926.9 → 放 145 g 物品 536826.5 → 移除 478853.0 counts，以現有校正檔換算約 145.7 g。
-- **PR #2 已合併**：`[H3] feat(hardware): 食物秤 Tare 與穩定淨重`（`hardware/smartintake_hw`、`food_scale_cli.py`）。Mac（Python 3.9）與 Pi（Python 3.13）31 個 unittest 皆通過。
-- 2026-12-16 Review PR #5，提出 D3 提案；`pi` 改以「食物秤流程」定案（`docs/team/h4-decisions.md`）。
-- 2026-12-16 Discord `/water today` 完成註冊。
-- **PR #14 已合併**：`food_catalog`＋衛福部 TFDA 匯入腳本（`database/`，10 個 unittest）。
-  - 經 `pi` 同意，已在 `smartintake-dev` 建表並匯入 **2,213 筆**（97 筆平均值；1,140 筆有參考份量；90 筆帶 `quality_flags`）。
-  - 收回 Supabase 預設給 `service_role` 的 TRUNCATE／TRIGGER／REFERENCES，現在只有 SELECT／INSERT／UPDATE；`anon`／`authenticated` 無權限。
-  - 驗算「熱量 − 修正熱量 ≈ 2 × 膳食纖維」：1,428 筆可驗算，90% 差值在 1 kcal 內（寫在 PR #14）。
-  - 匯入用 `pi` 另外建立的 secret key，只放在本機 `backend/api/.env`（已被 git 忽略）。
-- 2026-12-16 Web App 用 Discord 登入，「我的」頁填好身高體重並儲存，重新整理後資料都在，沒有問題。
-- **PR #15 已開**：`contracts/food.md` v0.2，依定案的吃前／吃後流程改寫（擷取規則、9 支 API、補記四種方式、AI 估算接法、3 張表草案、錯誤碼、13 個驗收案例）。
-
-- **PR #17 已開**：食物秤即時重量推送（`hardware/smartintake_hw/live.py`、`scripts/food_scale_live.py`）。依 `scale-live.md` 送 `EMPTY`／`SETTLING`／`LOADED`，每 5 秒查 H4 綁定版本，送出失敗就丟掉。Mac、Pi 43 個 unittest 通過；模擬模式對本機假 API 實際推送過；Pi 真秤 `--dry-run` 讀值正常。**尚未對正式 API 推送**。
+- 2026-12-14 H3 驗收（第 2 節）全部通過：`id` 含 `gpio` 和 `smartintake-dev`；`shared/` 可寫；GPIO 5 和 6 是 `consumer="lg"`，17 和 27 空閒。
+- 2026-12-14 硬體 B raw 測試兩次（`shared/h3/raw_20261214_*.log`）。第二次：空載 478926.9 → 放上 145 g 物品 536826.5 → 拿掉 478853.0 counts。用現有校正檔換算約 145.7 g。
+- **PR #2 已合併**：`[H3] feat(hardware): 食物秤 Tare 與穩定淨重`（`hardware/smartintake_hw`、`food_scale_cli.py`）。Mac（Python 3.9）和 Pi（Python 3.13）上 31 個 unittest 都通過。
+- 2026-12-16 Review PR #5，提出 D3 提案；`pi` 改用「食物秤流程」定案（`docs/team/h4-decisions.md`）。
+- 2026-12-16 Discord `/water today` 註冊完成。
+- **PR #14 已合併**：`food_catalog` 與衛福部 TFDA 匯入腳本（`database/`，10 個 unittest）。
+  - 經 `pi` 同意，已在 `smartintake-dev` 建表並匯入 **2,213 筆**（97 筆是平均值；1,140 筆有參考份量；90 筆帶 `quality_flags`）。
+  - 收回 Supabase 預設給 `service_role` 的 TRUNCATE、TRIGGER、REFERENCES，現在只剩 SELECT、INSERT、UPDATE；`anon` 和 `authenticated` 沒有權限。
+  - 驗算「熱量 − 修正熱量 ≈ 2 × 膳食纖維」：1,428 筆可以驗算，90% 的差值在 1 kcal 以內（寫在 PR #14）。
+  - 匯入用的是 `pi` 另外建立的 secret key，只放在本機 `backend/api/.env`（git 已忽略）。
+- 2026-12-16 用 Discord 登入 Web App，在「我的」頁填好身高體重並儲存，重新整理後資料都還在。
+- **PR #15 已合併**：`contracts/food.md` v0.2（吃前／吃後流程；吃後記錄截止時間是隔天 04:00）。
+- **PR #17 已合併**：食物秤即時重量推送（`hardware/smartintake_hw/live.py`、`scripts/food_scale_live.py`）。Mac 和 Pi 上 43 個 unittest 通過。換人測試（`experiments/h3_food_live/test_switch_capture.py`）只用本機 API：換人後，前一位使用者拿到 `NOT_SCALE_OWNER`，新使用者要等新版本的穩定讀值（約 3 秒）才擷取得到。常駐服務由 `pi` 在 Pi 上設定。
+- **PR #21 已開**：`contracts/interactions.md` 的 Food 一節改成連到 `food.md`。
+- **PR #22 已開**：migration 收回舊 4 張表（`app_users`、`daily_goals`、`devices`、`water_records`）給 `anon` 和 `authenticated` 的權限。**還沒在正式庫執行**。本機 PostgreSQL 16 試過：`service_role` 和欄位權限不變，可以重複執行。
+- **PR #23 已開**：migration 建立 `food_records`、`food_ai_estimates`、`food_container_types`（依 `food.md` 第 7 節）。**還沒在正式庫執行**。RLS 開啟，前端沒有權限；`food_records` 不給 DELETE。本機 PostgreSQL 跑 5 個測試都通過（`database/tests`），會擋下 10 種前後不一致的資料。
 
 ## 進行中
 
-- **PR #15、#17 等 review**：請 `pi`、`pi-57` 確認 PR 說明中的問題。#15 已補上與 #17 一致的空秤定義。
-- **E1 食物秤精度測試**：腳本已完成（`feat/h3-e1-accuracy`，本機 commit，38 個 unittest 通過）。依 `pi` 指示，參考物改用校正砝碼和硬幣，校正不必再確認。**尚未實測**，要到 Pi 旁邊操作。
+- **PR #21、#22、#23 等 review**。
+- **E1 食物秤精度測試**：腳本已完成（`feat/h3-e1-accuracy`，本機 commit，38 個 unittest 通過）。依 `pi` 指示，參考物改用校正砝碼和硬幣，校正不用再確認。**還沒實測**，要到 Pi 旁邊做。
 
 ## 卡住／需要誰幫忙
 
-- **`pi`**（PR #15）
-  - **F5**：提議把吃後記錄截止時間從午夜改成隔天 **04:00**（宵夜常跨過午夜）；紀錄算在哪天不變。
-  - F9：食物秤狀態 `EMPTY`／`SETTLING`／`LOADED` 的中文顯示要補進 `scale-live.md`。
-  - `contracts/interactions.md`「Food (MVP)」仍是舊流程，要不要改成連到 `food.md`？
-  - PR #14 留下的兩個問題：「每單位重」能不能當參考份量；舊有 4 張表的 `anon`／`authenticated` 仍有 TRUNCATE 等權限，要不要收回。
-- **`pi-57`**
-  - PR #15 F10：H4 查詢 API 能不能多回傳綁定開始時間（如 `session_started_at`）？不提供也能運作。
-  - PR #17：正式的 `GET /internal/sensor/devices/{id}/binding` 只接受 `water_scale_01`，查 `food_scale_01` 回 403。請開放，或確認食物秤先查 `water_scale_01`。
-- **`pi`**（PR #17）：正式推送需要 Sensor Key；常駐執行（systemd 等）請決定。
-- **`pi`**：`https://smartintake.bambamboo.xyz/` 會 302 轉到 `http://…:8080/app/`（沒有 HTTPS，且 8080 對外開放）；`/app/` 直接用 HTTPS 開是正常的。
+- **`pi`**
+  - PR #22：由誰執行？要不要一起用 `ALTER DEFAULT PRIVILEGES` 改掉新表的預設權限？要不要收回 `service_role` 多出來的權限？
+  - PR #23：正式庫的 `devices` 請建立 `food_scale_01` 這一列（`device_type = 'food_scale'`）；在那之前，`food_records.device_id` 先允許空值。migration 由誰執行？
+  - PR #21：`/food` 指令那一行要不要一起改？
+  - 正式推送用的 Sensor Key 和常駐服務歸 `pi` 管。
+  - `https://smartintake.bambamboo.xyz/` 會 302 轉到 `http://…:8080/app/`（沒有 HTTPS，8080 也對外開放）；直接用 HTTPS 開 `/app/` 是正常的。
 
 ## 改了共用的東西（schema、contract、Nginx、Docker、n8n、Pi 服務）
 
-- **Schema**：`smartintake-dev` 新增 `food_catalog` 資料表與資料（PR #14，已合併）。沒有動其他表。
-- **Contract**：`contracts/food.md` v0.2（PR #15，未合併）。
-- 沒有 Nginx、Docker、n8n、Pi 服務的變更。Pi 上的 `~/AIOT-final` 切到 `feat/h3-food-live`；食物秤推送只手動執行過，沒有常駐。
+- **Schema**：`smartintake-dev` 新增 `food_catalog` 資料表與資料（PR #14，已合併）。PR #22、#23 的 migration 還沒執行。
+- **Contract**：`contracts/food.md` v0.2（PR #15，已合併）；`interactions.md` 的修改在 PR #21（未合併）。
+- 沒有改 Nginx、Docker、n8n 或 Pi 服務。Pi 上的 `~/AIOT-final` 目前在 `feat/h3-food-live`（已合併進 main）；食物秤推送只手動跑過，沒有常駐。
 
 ## 下一步
 
-1. 食物秤重新量零點：空秤目前讀到約 −6.5 g，只更新 offset，砝碼換算比例不動。
-2. 用校正砝碼和硬幣做 E1 精度實測，原始資料存 `shared/h3/`，結果更新本頁並 push `feat/h3-e1-accuracy`。
-3. 實測 5 種常用容器的重量（補記功能需要，記在 `experiments/`）。
-4. PR #15 確認後：`food_records`／`food_ai_estimates` migration PR → `/app/api/food/*`（含 AI 估算接法）→ 接 Web App 飲食頁（12/17–19 對接）。
+1. 寫入用的 RPC 和記錄 API `/app/api/food/*`（含 AI 估算的接法），換人測試改成打真的 API。
+2. 食物秤重新歸零：空秤目前讀到約 −6.5 g，只更新 offset，不動砝碼換算比例。
+3. 用校正砝碼和硬幣做 E1 精度實測，原始資料存到 `shared/h3/`，結果更新到本頁，並 push `feat/h3-e1-accuracy`。
+4. 實際量 5 種常用容器的重量，補記功能會用到（記在 `experiments/`）。
