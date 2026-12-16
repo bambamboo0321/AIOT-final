@@ -12,8 +12,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional
 
-MIN_RECORD_G = 10.0   # aligned with H4 v0.2 API: 10–500 mL inclusive, raw difference
-MAX_RECORD_G = 500.0
+MIN_RECORD_G = 10.0   # aligned with H4 v0.2 API (7a85e0a): >= 10 g raw difference, no upper cap
 
 
 @dataclass
@@ -95,8 +94,8 @@ class FakeServer:
 
     def _record(self, e: Event, after_g: float) -> Optional[Record]:
         diff = e.before_g - after_g
-        if not MIN_RECORD_G <= diff <= MAX_RECORD_G:
-            return None   # refill, noise, nothing drunk, or more than one cup
+        if diff < MIN_RECORD_G:
+            return None   # refill, noise or nothing drunk
         amount = round(diff, 2)
         r = Record(e.owner, e.event_id, amount)
         self.records.append(r)

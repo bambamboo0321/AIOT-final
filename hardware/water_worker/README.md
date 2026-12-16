@@ -38,7 +38,7 @@ python3 -m unittest discover -s water_worker/tests -t . -v
 - `baseline`：新主人的起點；若該主人有暫停中的事件，以此重量完成它。
 - `start`：固定 owner、session 版本、拿起前重量；以 `event_id` 冪等。
 - `return`：事件仍在收集中才計算；已暫停則忽略此讀值。
-- 差值在 10–500 g（含端點，原始差值）才建立紀錄，與 pi-57 的 H4 v0.2 API（`feat/h4-water-resume`）一致。
+- 原始差值 ≥ 10 g 才建立紀錄、不設上限，與 pi-57 的 H4 v0.2 API（`feat/h4-water-resume` `7a85e0a`）一致。
 
 ## 待做
 
