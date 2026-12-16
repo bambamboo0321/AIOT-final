@@ -90,9 +90,11 @@ def test_scale_status_and_switch_user_flow(env):
     r3 = h4_switch_ui.handle_switch_user({"id": "4", "user": {"id": U2_DID}}, api_post=api_post)
     assert "切換為你（版本 v2）" in r3["data"]["content"]
 
-    # Non-member blocked
-    r_out = h4_switch_ui.handle_switch_user({"id": "5", "user": {"id": OUTSIDER_DID}}, api_post=api_post)
-    assert "尚未加入雙秤成員名單" in r_out["data"]["content"]
+    # Non-member blocked on both /switch-user and /scale-status
+    r_out_sw = h4_switch_ui.handle_switch_user({"id": "5", "user": {"id": OUTSIDER_DID}}, api_post=api_post)
+    assert "尚未加入雙秤成員名單" in r_out_sw["data"]["content"]
+    r_out_st = h4_switch_ui.handle_scale_status({"id": "6", "user": {"id": OUTSIDER_DID}}, api_post=api_post)
+    assert "尚未加入雙秤成員名單" in r_out_st["data"]["content"]
 
 
 def test_switch_user_handles_version_conflict():
@@ -102,4 +104,50 @@ def test_switch_user_handles_version_conflict():
         raise h4_switch_ui.ApiError(409, "VERSION_CONFLICT")
 
     res = h4_switch_ui.handle_switch_user({"id": "99", "user": {"id": U1_DID}}, api_post=conflict_post)
+    assert res["type"] == 4 and res["data"]["flags"] == 64
     assert "剛剛有人同步切換了雙秤" in res["data"]["content"]
+
+
+def test_commands_handle_api_503_gracefully():
+    def down_post(path: str, payload: dict) -> dict:
+        raise h4_switch_ui.ApiError(503, "TEMPORARILY_UNAVAILABLE")
+
+    r_st = h4_switch_ui.handle_scale_status({"id": "101", "user": {"id": U1_DID}}, api_post=down_post)
+    r_sw = h4_switch_ui.handle_switch_user({"id": "102", "user": {"id": U1_DID}}, api_post=down_post)
+    assert r_st["type"] == 4 and "暫時無法使用" in r_st["data"]["content"]
+    assert r_sw["type"] == 4 and "暫時無法使用" in r_sw["data"]["content"]
+
+
+def test_receiver_app_routes_switch_and_status_with_ed25519(monkeypatch):
+    import importlib
+    import json
+    from nacl.signing import SigningKey
+
+    sk = SigningKey.generate()
+    monkeypatch.setenv("DISCORD_PUBLIC_KEY", sk.verify_key.encode().hex())
+    import app as receiver_app
+    receiver_app = importlib.reload(receiver_app)
+
+    monkeypatch.setattr(
+        h4_switch_ui,
+        "handle_switch_user",
+        lambda inter: {"type": 4, "data": {"content": "mock-switched", "flags": 64}},
+    )
+    monkeypatch.setattr(
+        h4_switch_ui,
+        "handle_scale_status",
+        lambda inter: {"type": 4, "data": {"content": "mock-status", "flags": 64}},
+    )
+
+    client = TestClient(receiver_app.app)
+    for cmd, expected in (("switch-user", "mock-switched"), ("scale-status", "mock-status")):
+        body = json.dumps({"id": "200", "type": 2, "user": {"id": U1_DID}, "data": {"name": cmd}}).encode()
+        ts = "1700000000"
+        sig = sk.sign(ts.encode() + body).signature.hex()
+        resp = client.post(
+            "/discord/interactions",
+            content=body,
+            headers={"X-Signature-Ed25519": sig, "X-Signature-Timestamp": ts},
+        )
+        assert resp.status_code == 200
+        assert resp.json()["data"]["content"] == expected
