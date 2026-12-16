@@ -250,3 +250,58 @@ def test_http_notify_routes_auth_tick_outbox_and_button_actions(pg_db):
         headers=hdrs,
     )
     assert r_exp.status_code == 409 and r_exp.json()["detail"] == "EXPIRED"
+
+
+def test_h4_dispatch_runner_end_to_end(pg_db):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    sys.path.insert(0, str(ROOT / "backend" / "api"))
+    from h4_notify import notify_routes
+    import h4_dispatch
+
+    conn, _u1, _u2 = pg_db
+    eid = _setup_collecting_event(conn, minutes_ago=12)
+    secret = "test-dispatch-key"
+
+    def call_rpc(fn_name: str, payload: dict):
+        if fn_name == "h4_tick":
+            return conn.execute("SELECT public.h4_tick()").fetchone()[0]
+        if fn_name == "h4_outbox_pending":
+            return conn.execute("SELECT public.h4_outbox_pending(%s)", (payload["p_limit"],)).fetchone()[0]
+        if fn_name == "h4_outbox_ack":
+            return conn.execute("SELECT public.h4_outbox_ack(%s)", (payload["p_notice_key"],)).fetchone()[0]
+        raise AssertionError(f"Unexpected RPC {fn_name}")
+
+    app = FastAPI()
+    app.include_router(notify_routes(call_rpc, receiver_key=secret))
+    client = TestClient(app)
+
+    def http_post(url: str, headers: dict, payload: dict):
+        path = url.replace("http://local", "")
+        resp = client.post(path, json=payload, headers=headers)
+        assert resp.status_code == 200
+        return resp.json()
+
+    delivered_dms = []
+    res = h4_dispatch.run_once(
+        "http://local",
+        secret,
+        lambda uid, text, comps: delivered_dms.append((uid, text, comps)),
+        http_post=http_post,
+    )
+    assert res["tick"]["outcome"] == "checked"
+    assert res["delivered"] == [f"remind:{eid}"]
+    assert res["failed"] == []
+    assert len(delivered_dms) == 1
+    assert delivered_dms[0][0] == U1_DID
+
+    # Second run is a clean no-op (already acked)
+    res2 = h4_dispatch.run_once(
+        "http://local",
+        secret,
+        lambda uid, text, comps: delivered_dms.append((uid, text, comps)),
+        http_post=http_post,
+    )
+    assert res2["delivered"] == []
+    assert len(delivered_dms) == 1
