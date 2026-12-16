@@ -56,6 +56,7 @@
 - 冪等：start／complete／baseline 用同一個 `event_id`／`request_id` 重送要回原結果。
 - Discord 確認私訊由 Worker 用回傳的 `recipient_discord_id` 發送；換人通知、10 分鐘提醒的按鈕由 Discord Receiver 處理。
 - 新流程上線後，現有 `/internal/sensor/water-event-for-discord` 停用（由 `pi` 決定時間點，在那之前不要動）。
+  - **停用條件（pi，2026-12-16）**：新流程部署到 Pi，H4 驗收矩陣在實機通過，且以 T1–T5 跑完一輪 E3 換人流程無錯誤歸屬後才停用；停用前舊端點保留為備援。停用時舊路徑回 410，不刪程式，期末後再清理。
 - 驗收矩陣需新增：「換人後第一次拿起不計」、「暫停→恢復計算」、「差值 < 10 g」、「當天未恢復」；並依 D2／D4 更新 H4-06、H4-07、H4-14、H4-22。
 - 水秤狀態機：`feat/h4-water-worker` 的 `hardware/water_worker/`（`fake_server.py` 為假設的伺服器行為）。
 
