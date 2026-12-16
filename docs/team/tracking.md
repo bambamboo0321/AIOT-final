@@ -42,7 +42,7 @@
 
 | # | 要求 | 狀態 |
 |---|---|---|
-| B0 | 放寬 migration 預檢，接受 `WHERE sensor_event_id IS NOT NULL` 部分唯一索引；解 `pi-57.md` 衝突 | ⬜ |
+| B0 | 放寬 migration 預檢，接受 `WHERE sensor_event_id IS NOT NULL` 部分唯一索引；解 `pi-57.md` 衝突 | ✅ 12/16 `5e4d2e8`／`bfa39c7`，本機 102 項通過；PR #11 已合併 |
 | B1 | 正式版維持 Worker 5 個端點的路徑、回傳欄位、409 代碼與冪等 | ⬜ |
 | B2 | 換人通知＋10 分鐘提醒按鈕方案（outbox 派送、`custom_id`、取消呼叫的 API），開新 PR | ⬜ |
 | B3 | `h4_tick` 排程方式提案 | ⬜ |
@@ -79,6 +79,8 @@ pi 自己進行中（不交代）：E5 報告加食物 AI 估算、刪 Groq food
 | A4 | `nutrition_source` 三種＋AI 估算的 model／prompt_version／estimated_at／response_sha256；快取表 `food_ai_estimates`（migration PR） | ⬜ |
 | A5 | Groq 金鑰不進程式／GitHub，由 pi 放 Pi secrets | ⬜ |
 | A6 | 酒類走手動輸入 | ⬜ |
+
+12/16 PR #14 `food_catalog`（2,213 筆）已在 Supabase 建立並合併；待：`contracts/food.md` 依食物秤流程開 PR、舊 4 表 anon／authenticated 權限收回 PR。
 
 PR #2（H3）已看過：GPIO guard 擋 5/6、測試完整 👍。
 12/16 已合併 PR #2 進 main（`4bf6e33`）；合併前在 `cbbc64a`＋最新 main 本機實跑 31 個 unittest 通過。
