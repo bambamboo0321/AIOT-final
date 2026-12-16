@@ -1,0 +1,166 @@
+"""Isolated PostgreSQL tests for H4 outbox dispatch, reminder buttons, and h4_tick."""
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+import sys
+from uuid import UUID, uuid4
+
+import psycopg
+from psycopg.types.json import Jsonb
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "integrations" / "discord" / "receiver"))
+
+import h4_ui  # noqa: E402
+from .local_pg import private_cluster  # noqa: E402
+
+MIGRATIONS = ROOT / "database" / "migrations"
+LEGACY = Path(__file__).with_name("legacy_fixture.sql")
+U1_DID = "100000000000000001"
+U2_DID = "100000000000000002"
+OUTSIDER_DID = "999999999999999999"
+
+
+@pytest.fixture()
+def pg_db():
+    with private_cluster() as socket_dir, psycopg.connect(
+        host=socket_dir, hostaddr="", user="h4", dbname="postgres", port=5432, autocommit=True
+    ) as conn:
+        conn.execute(LEGACY.read_text())
+        conn.execute((MIGRATIONS / "20261216_h4_sessions.sql").read_text())
+        conn.execute((MIGRATIONS / "20261216_h4_notifications.sql").read_text())
+        u1 = conn.execute(
+            "SELECT id FROM public.app_users WHERE discord_user_id=%s", (U1_DID,)
+        ).fetchone()[0]
+        u2 = conn.execute(
+            "SELECT id FROM public.app_users WHERE discord_user_id=%s", (U2_DID,)
+        ).fetchone()[0]
+        conn.execute("INSERT INTO h4.members(user_id) VALUES(%s), (%s)", (u1, u2))
+        yield conn, u1, u2
+
+
+def _setup_collecting_event(conn, u1_did=U1_DID, minutes_ago=12):
+    now = datetime.now(timezone.utc)
+    obs = now - timedelta(minutes=minutes_ago)
+    sw = conn.execute(
+        "SELECT public.h4_switch(NULL, %s, %s, 0)", (u1_did, uuid4())
+    ).fetchone()[0]
+    assert sw["outcome"] == "changed"
+    # Backdate session started_at so observed_at is valid and >= 10 min ago
+    conn.execute("UPDATE h4.binding SET started_at = %s WHERE singleton", (obs - timedelta(minutes=1),))
+    base = conn.execute(
+        "SELECT public.h4_sensor_write('baseline', %s)",
+        (Jsonb({"request_id": str(uuid4()), "device_id": "water_scale_01",
+                "expected_version": 1, "weight_g": 450, "observed_at": (obs - timedelta(seconds=10)).isoformat()}),),
+    ).fetchone()[0]
+    assert base["resumed"] is None
+    eid = uuid4()
+    st = conn.execute(
+        "SELECT public.h4_sensor_write('start', %s)",
+        (Jsonb({"event_id": str(eid), "device_id": "water_scale_01", "event_type": "drink_candidate",
+                "expected_session_id": sw["session_id"], "expected_version": 1,
+                "weight_before_g": 450, "observed_at": obs.isoformat()}),),
+    ).fetchone()[0]
+    assert st["state"] == "collecting"
+    return eid
+
+
+def test_tick_enqueues_10min_reminder_and_outbox_dispatch_retries(pg_db):
+    conn, _u1, _u2 = pg_db
+    eid = _setup_collecting_event(conn, minutes_ago=12)
+
+    tick_res = conn.execute("SELECT public.h4_tick()").fetchone()[0]
+    assert tick_res["outcome"] == "checked"
+
+    pending = conn.execute("SELECT public.h4_outbox_pending(50)").fetchone()[0]
+    assert len(pending) == 1
+    assert pending[0]["notice_key"] == f"remind:{eid}"
+    assert pending[0]["kind"] == "remind"
+    assert pending[0]["recipient_discord_id"] == U1_DID
+
+    # First dispatch fails -> must NOT ack; second dispatch succeeds and acks
+    sent = []
+    fail_once = {"flag": True}
+
+    def send_dm(recipient, content, components):
+        if fail_once["flag"]:
+            fail_once["flag"] = False
+            raise ConnectionError("Discord 503")
+        sent.append((recipient, content, components))
+
+    r1 = h4_ui.dispatch_outbox_once(
+        lambda: conn.execute("SELECT public.h4_outbox_pending(50)").fetchone()[0],
+        send_dm,
+        lambda k: conn.execute("SELECT public.h4_outbox_ack(%s)", (k,)),
+    )
+    assert r1["delivered"] == []
+    assert r1["failed"] == [f"remind:{eid}"]
+
+    r2 = h4_ui.dispatch_outbox_once(
+        lambda: conn.execute("SELECT public.h4_outbox_pending(50)").fetchone()[0],
+        send_dm,
+        lambda k: conn.execute("SELECT public.h4_outbox_ack(%s)", (k,)),
+    )
+    assert r2["delivered"] == [f"remind:{eid}"]
+    assert len(sent) == 1
+    assert sent[0][2][0]["components"][0]["custom_id"] == f"si:h4:continue:{eid}"
+    assert sent[0][2][0]["components"][1]["custom_id"] == f"si:h4:cancel:{eid}"
+
+    # After ack, pending list is empty
+    assert conn.execute("SELECT public.h4_outbox_pending(50)").fetchone()[0] == []
+
+
+def test_suspended_event_not_reminded_and_switch_notice_dispatched(pg_db):
+    conn, _u1, _u2 = pg_db
+    eid = _setup_collecting_event(conn, minutes_ago=12)
+
+    # U2 switches before tick -> U1 event becomes suspended, switch notice enqueued
+    sw2 = conn.execute("SELECT public.h4_switch(NULL, %s, %s, 1)", (U2_DID, uuid4())).fetchone()[0]
+    assert sw2["outcome"] == "changed"
+    conn.execute("SELECT public.h4_tick()")
+
+    pending = conn.execute("SELECT public.h4_outbox_pending(50)").fetchone()[0]
+    kinds = [n["kind"] for n in pending]
+    assert "switch" in kinds
+    assert "remind" not in kinds  # Suspended event must NOT trigger 10-min reminder
+
+
+def test_reminder_buttons_continue_cancel_idempotency_and_authorization(pg_db):
+    conn, _u1, _u2 = pg_db
+    eid = _setup_collecting_event(conn, minutes_ago=12)
+
+    def call_action(did, rid, event_id, action):
+        return conn.execute(
+            "SELECT public.h4_event_action(%s, %s, %s, %s)",
+            (did, rid, event_id, action),
+        ).fetchone()[0]
+
+    # Non-owner U2 blocked
+    resp_forbidden = h4_ui.handle_h4_button(
+        {"id": "1001", "user": {"id": U2_DID}, "data": {"custom_id": f"si:h4:cancel:{eid}"}},
+        call_action,
+    )
+    assert resp_forbidden["type"] == 4
+    assert "不是你的" in resp_forbidden["data"]["content"]
+
+    # Owner U1 clicks "continue" twice with same interaction_id -> idempotent
+    inter_cont = {"id": "1002", "user": {"id": U1_DID}, "data": {"custom_id": f"si:h4:continue:{eid}"}}
+    r_c1 = h4_ui.handle_h4_button(inter_cont, call_action)
+    r_c2 = h4_ui.handle_h4_button(inter_cont, call_action)
+    assert r_c1["type"] == 7 and r_c2 == r_c1
+
+    # Owner U1 clicks "cancel" -> event transitions to cancelled
+    inter_cancel = {"id": "1003", "user": {"id": U1_DID}, "data": {"custom_id": f"si:h4:cancel:{eid}"}}
+    r_x1 = h4_ui.handle_h4_button(inter_cancel, call_action)
+    assert r_x1["type"] == 7
+    assert "已取消" in r_x1["data"]["content"]
+    state = conn.execute("SELECT state FROM h4.water_events WHERE id=%s", (eid,)).fetchone()[0]
+    assert state == "cancelled"
+
+    # Clicking again with a NEW interaction_id after cancellation -> EXPIRED
+    r_exp = h4_ui.handle_h4_button(
+        {"id": "1004", "user": {"id": U1_DID}, "data": {"custom_id": f"si:h4:continue:{eid}"}},
+        call_action,
+    )
+    assert r_exp["type"] == 7
+    assert "已失效" in r_exp["data"]["content"]
