@@ -4,71 +4,127 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SmartIntake · H4 v0.2 雙秤換人展示</title>
 <style>
-*{box-sizing:border-box}
-:root{--blue:#214fc3;--rule:#d4d6d8;--ink:#1e2228;--mono:"SFMono-Regular",Menlo,monospace}
-body{margin:0;color:var(--ink);background:#fcfcfa;font:16px/1.55 "PingFang TC",system-ui,sans-serif}
-main{max-width:1100px;margin:auto;padding:20px 4vw}
-header,.row,footer,.intro{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
-header{padding-bottom:14px;border-bottom:2px solid var(--ink)}
-header b{font:700 21px Arial,sans-serif;letter-spacing:-.7px}
-header b:before{display:inline-block;content:"";width:23px;height:18px;background:repeating-linear-gradient(90deg,var(--blue) 0 4px,transparent 4px 7px);transform:skew(-18deg);vertical-align:-1px;margin-right:8px}
-header small{margin-left:17px;letter-spacing:0;font-weight:500}
-small,footer{font:14px/1.5 "PingFang TC",system-ui,sans-serif;color:#626973}
-button,input{font:inherit;border:1px solid #abb0b7;border-radius:3px;padding:9px 15px;background:transparent;color:inherit}
-button{cursor:pointer;font-weight:550}button:hover{background:#eceef1}button:disabled{opacity:.6;cursor:wait}
-#reset{font-size:14px;padding:5px 0;border:0;background:none;text-decoration:underline;text-underline-offset:4px}
-.intro{padding:24px 0;flex-wrap:nowrap;align-items:baseline}
-#bar{font:16px var(--mono);color:var(--blue);flex:none}
-.intro div{flex:1}
-h1{font-size:clamp(25px,3.2vw,34px);line-height:1.3;margin:0 0 7px;letter-spacing:-.5px}
-h2{font-size:17px;margin:0}
-p{margin:0;color:#505861}
-.grid{display:grid;grid-template-columns:43% 57%;border-block:1px solid var(--ink)}
-article,section{min-width:0;padding:20px 0}
-article{padding-right:32px;border-right:1px solid var(--rule)}
-section{padding-left:32px;display:flex;flex-direction:column}
-.instrument{display:flex;align-items:center;justify-content:space-evenly;background-color:#f0f3f7;background-image:radial-gradient(#c9d0dc .7px,transparent .8px);background-size:12px 12px;margin:16px 0;min-height:190px}
-svg{width:49%;max-height:180px}
-#weight{font:600 clamp(23px,3vw,34px) var(--mono);letter-spacing:-1px;color:var(--blue)}
-#weight small{display:block;margin-bottom:6px;letter-spacing:0}
-.line{padding:10px 0;border-top:1px solid var(--rule)}
-.line b,#user,time,#version{font:500 14px var(--mono)}
-#user,#status{color:var(--blue);font-weight:600}
-#status.amber{color:#a6500b}
-#math{padding:20px 0;font:500 clamp(21px,3vw,31px)/1.35 var(--mono);letter-spacing:-1px}
-#math small{display:block;margin-top:6px;letter-spacing:0}
-#actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:auto;padding-top:12px}
-#next{background:var(--blue);border-color:transparent;color:white;padding:11px 21px}
-#next:hover{background:#133892}input{width:92px;padding:5px 10px}
-aside{padding:18px 0}
-#messages{margin-top:9px;font-size:15px;color:#505861;min-height:46px}
-time{color:#626973;margin-right:18px}
-footer{border-top:1px solid var(--rule);padding-top:13px;font-size:13px}
-#error{color:#a13a23}
-[hidden]{display:none!important}
-@media(max-width:720px){
-main{padding:14px 18px}header small{display:block;margin:5px 0 0;font-size:13px}
-.intro{padding:17px 0;display:block}#bar{display:block;font-size:13px;margin-bottom:6px}
-.grid{display:block}article,section{border:none;padding:14px 0}section{border-top:1px solid var(--ink)}
-.instrument{min-height:108px;margin:10px 0}svg{height:108px}
-#math{padding:12px 0}.line{padding:7px 0}.row{gap:5px}p{font-size:15px}
-#next{flex:1;padding:11px 8px}#messages{font-size:14px}time{margin-right:9px}
+/* SmartIntake Web App layout with the original H4 palette. */
+:root {
+  --bg: #fcfcfa;
+  --card: #FFFFFF;
+  --text: #1e2228;
+  --muted: #626973;
+  --line: #d4d6d8;
+  --border: #c7cbd1;
+  --input: #a5adbd;
+  --accent: #214fc3;
+  --accent-soft: #E8EFFC;
+  --accent-ink: #214fc3;
+  --warn-bg: #FFF7ED;
+  --warn-ink: #a6500b;
+  --chip: #eef2fb;
+  font-family: "Inter", "PingFang TC", "Noto Sans TC", system-ui, sans-serif;
+  font-size: 14px;
+  color: var(--text);
+  background: #fcfcfa;
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+button, input { font-family: inherit; font-size: inherit; color: inherit; }
+a { color: #214fc3; text-decoration: none; }
+.title { margin: 4px 0 0; font-size: 26px; font-weight: 700; }
+.h2 { margin: 0; font-size: 16px; font-weight: 700; }
+.muted { color: var(--muted); }
+.small { font-size: 13px; }
+.tiny { font-size: 11px; }
+.error { color: #B91C1C; }
+.card { box-shadow:inset 0 0 0 1px #e5e7ec; background: var(--card); border-radius: 20px; padding: 20px; }
+.unit { font-size: 15px; font-weight: 500; color: var(--muted); }
+.btn:disabled { opacity: .45; cursor: not-allowed; }
+.btn-primary { background: var(--accent); color: #fff; font-weight: 500; }
+.btn-light { background: #fff; color: var(--text); border: 1px solid var(--border); }
+.btn-lg { height: 52px; border-radius: 14px; font-size: 16px; }
+.btn-sm { height: 36px; padding: 0 12px; white-space: nowrap; flex: none; }
+.link-btn { background: none; border: 0; color: #214fc3; cursor: pointer; padding: 8px 0; }
+.input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+.input-num { width: 96px; text-align: right; font-weight: 700; font-size: 17px; }
+.pill { font-size: 12px; color: var(--muted); background: var(--chip); padding: 3px 8px; border-radius: 999px; white-space: nowrap; }
+.live-weight { font-size: 24px; font-weight: 700; display: flex; align-items: baseline; gap: 2px; }
+.live-weight.off { color: #757d89; }
+.dot-stable { width: 8px; height: 8px; border-radius: 50%; background: #16A34A; margin-left: 6px; align-self: center; }
+.btn {
+  display:inline-flex;align-items:center;justify-content:center;gap:8px;
+  min-height:44px;padding:0 16px;border-radius:10px;border:0;cursor:pointer;
+}
+.btn.btn-light {border:1px solid var(--border)}
+.btn.btn-lg {border-radius:14px}
+.btn:hover:not(:disabled) {filter:brightness(.94)}
+button:focus-visible, a:focus-visible {outline:2px solid var(--accent);outline-offset:3px}
+
+body {line-height:1.5;font-variant-numeric:tabular-nums}
+main {max-width:924px;margin:auto;background:var(--bg);padding:24px 20px}
+body {background:var(--bg)}
+header,.row,footer,#actions {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+header {align-items:flex-end}
+#bar {font-weight:600;color:var(--accent-ink)}
+.title {line-height:1.3}
+#note {margin:8px 0 0;color:var(--muted)}
+.grid {display:grid;grid-template-columns:1fr 1.12fr;gap:16px;margin:20px 0 16px}
+article,section {min-width:0;display:flex;flex-direction:column}
+.instrument {display:flex;align-items:center;justify-content:space-around;padding:12px 0;flex:1}
+svg {width:47%;max-height:155px}
+#caption {display:block;margin-bottom:3px}
+#weight:not(.off),#user {color:var(--accent)}
+#weight {gap:4px}
+#weight .unit {margin-right:1px}
+.line {padding:10px 0;border-top:1px solid var(--line)}
+.line:last-child {padding-bottom:0}
+.line b {font-weight:600}
+small,footer {font-size:13px;color:var(--muted)}
+#status.amber {background:var(--warn-bg);color:var(--warn-ink)}
+#status.done {background:#EAF7EF;color:#166534}
+#math {font-size:26px;font-weight:700;line-height:1.2;margin:16px 0;letter-spacing:-.5px}
+#math small {display:block;margin-top:6px;font-weight:400;letter-spacing:0}
+#custom {display:flex;align-items:center;gap:8px;margin:4px 0 8px}
+input {height:44px;border:1px solid var(--input);border-radius:10px;padding:0 12px}
+#actions {margin-top:auto;padding-top:8px}
+#next {flex:1}
+#messages {font-size:13px;color:var(--muted);margin-top:12px}
+#messages div {display:flex;gap:12px;padding:9px 0;border-top:1px solid var(--line);color:var(--text)}
+#messages div:last-child {padding-bottom:0}
+time {color:var(--muted);flex:none}
+footer {margin-top:16px;font-size:12px}
+#error:not(:empty) {padding:12px;margin-bottom:12px;background:#FEF2F2;border-radius:14px}
+[hidden] {display:none!important}
+@media(max-width:740px){
+  main {max-width:430px}
+  .grid {grid-template-columns:minmax(0,1fr);margin-top:16px}
+  svg {height:98px}
+  .instrument {padding:6px 0}
+  .line {padding:8px 0}
+  .title {font-size:24px}
+  #math {margin:12px 0;font-size:23px}
+  #reset {font-size:13px}
+  header {align-items:flex-start;flex-wrap:nowrap}
+  #actions .btn {padding:0 12px}
 }
 </style>
 <main>
-<header><b>SmartIntake<small>H4 v0.2　雙秤使用者切換</small></b><button id="reset">重新開始</button></header>
-<div class="intro" aria-live="polite"><span id="bar"></span><div><h1 id="title">讀取本機資料中…</h1><p id="note"></p></div></div>
+<header>
+  <div class="small muted">SmartIntake　/　H4 v0.2 雙秤切換</div>
+  <button id="reset" class="link-btn">重新開始</button>
+</header>
+<div aria-live="polite">
+  <div class="row"><h1 class="title" id="title">讀取本機資料中…</h1><span class="small" id="bar"></span></div>
+  <p id="note"></p>
+</div>
 <div class="grid" hidden id="panel">
-<article>
-<div class="row"><h2>飲水秤 A</h2><span id="user"></span></div>
+<article class="card">
+<div class="row"><h2 class="h2">秤的即時狀態</h2><span class="tiny muted">模擬讀值</span></div>
 <div class="instrument">
-<svg viewBox="45 0 210 180" aria-label="飲水秤與杯子" role="img" stroke="#242c3c" fill="#fcfcfa" stroke-width="2" stroke-linejoin="round">
+<svg viewBox="45 0 210 180" aria-label="飲水秤與杯子" role="img" stroke="#1e2228" fill="#FFFFFF" stroke-width="2" stroke-linejoin="round">
 <path d="M58 159H242" stroke="#a5adbd"/>
-<path d="M75 150v8h18v-8m115 0v8h18v-8" fill="#242c3c"/>
+<path d="M75 150v8h18v-8m115 0v8h18v-8" fill="#1e2228"/>
 <path d="M67 127h166l6 24H61Z"/>
 <rect x="71" y="119" width="158" height="8" rx="2"/>
 <path d="M78 124H222" stroke="#a5adbd"/>
-<rect x="124" y="133" width="52" height="12" fill="#dce6f9"/>
+<rect x="124" y="133" width="52" height="12" fill="#E8EFFC"/>
 <path d="M132 139h36" stroke="#214fc3"/>
 <circle cx="215" cy="139" r="4"/>
 <g id="cup">
@@ -78,21 +134,23 @@ main{padding:14px 18px}header small{display:block;margin:5px 0 0;font-size:13px}
 <path d="M110 31h15m-14 13h8m-7 13h15m-13 13h8m-7 13h15m-14 13h8" stroke-width="1.5"/>
 <path d="M100 17h100" stroke-width="1"/>
 </g></svg>
-<div id="weight"></div></div>
+<div><small id="caption"></small><div class="live-weight" id="weight"></div></div>
+</div>
+<div class="row line"><small>飲水秤 A</small><b id="user"></b></div>
 <div class="row line"><small>目前基準</small><b id="base"></b></div>
-<div class="row line"><small>食物秤 B 綁定</small><b id="food"></b></div>
+<div class="row line"><small>食物秤 B（僅綁定）</small><b id="food"></b></div>
 </article>
-<section>
-<div class="row"><h2>飲水事件</h2><span class="tag" id="status"></span></div>
+<section class="card">
+<div class="row"><h2 class="h2">飲水事件</h2><span class="pill" id="status"></span></div>
 <div id="math"></div>
 <div class="row line"><small>事件編號</small><b id="eid"></b></div>
 <div class="row line"><small>事件歸屬</small><b id="owner"></b></div>
 <div class="row line"><small>已確認飲水量</small><b id="total"></b></div>
-<label id="custom" hidden>放回重量　<input type="number" required id="grams" min="1" max="10000" value="300"> g</label>
-<div id="actions"><button id="next"></button><button id="reject" hidden>T1 拒絕</button></div>
+<label id="custom" hidden>放回重量　<input class="input input-num" type="number" required id="grams" min="1" max="10000" value="300"> g</label>
+<div id="actions"><button class="btn btn-primary btn-lg" id="next"></button><button class="btn btn-light btn-lg" id="reject" hidden>T1 拒絕</button></div>
 </section></div>
-<div role="alert" id="error"></div>
-<aside><div class="row"><h2>換人通知</h2><small>本機紀錄，未傳送至 Discord</small></div><div id="messages"></div></aside>
+<div class="error" role="alert" id="error"></div>
+<aside class="card"><div class="row"><h2 class="h2">換人通知</h2><small><span class="tiny">僅本機，未傳送至 Discord</span></small></div><div id="messages"></div></aside>
 <footer>模擬秤重　/　本機 PostgreSQL <span id="version"></span></footer>
 </main>
 <script>
@@ -129,8 +187,8 @@ function render({station:s,events,notices}){
    title=confirmed?'T1 已確認 '+e.ml+' mL':e.status==='rejected'?'T1 已拒絕這筆紀錄':refill?'重量未減少，沒有建立紀錄':'差值未滿 10 g，沒有建立紀錄'
    note='新基準為 '+s.baseline+' g。'+(confirmed?'飲水量只計入 T1，T2 沒有新增紀錄。':'本次不計入飲水量。')
  }
- put('title',title);put('note',note);put('next',next+'　→')
- put('bar','0'+(step+1)+' / 08')
+ put('title',title);put('note',note);put('next',next)
+ put('bar',(step+1)+' / 8')
  put('version','共用版本 v'+s.version)
  put('user',s.owner+' · v'+s.version);put('food',s.owner+' · v'+s.version)
  put('base',s.baseline!=null?s.baseline+' g':step===1?'量測中':'等待穩定讀值')
@@ -138,10 +196,20 @@ function render({station:s,events,notices}){
  $('cup').style.visibility=weight==null?'hidden':'visible'
  const y=Math.max(23,105-Number(weight)*.125)
  $('water').setAttribute('d','M'+(105+y*.11)+' '+y+' q20 -5 43 0 t'+(47-y*.22)+' 0 L184 108 Q184 113 177 113 H123 Q116 113 116 108Z')
- put('weight',weight==null?'空秤':weight+' g')
- const caption=document.createElement('small')
- caption.textContent=step===4?'T2 的舊杯':'秤面讀值'
- $('weight').prepend(caption)
+ put('caption',step===4?'T2 的舊杯':weight==null?'飲水秤 A・空秤':'飲水秤 A・穩定')
+ put('weight',weight==null?'—':weight)
+ $('weight').classList.toggle('off',weight==null)
+ const unit=document.createElement('span')
+ unit.className='unit'
+ unit.textContent='g'
+ $('weight').append(unit)
+ if(weight!=null){
+   const dot=document.createElement('span')
+   dot.className='dot-stable'
+   dot.title='讀值穩定'
+   $('weight').append(dot)
+ }
+ $('status').classList.toggle('done',confirmed)
  put('status',({collecting:'量測中',suspended:'已暫停',pending:'待確認',confirmed:'已確認',rejected:'已拒絕',completed:'未建紀錄'})[e?.status||e?.state]||'尚未開始')
  $('status').classList.toggle('amber',step>=2&&step<=6)
  put('math',e?.after_g!=null?e.before_g+' − '+e.after_g+' g'+(e.ml?' = '+e.ml+' mL':''):e?e.before_g+' g − …':'450 g')

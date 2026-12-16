@@ -4,9 +4,76 @@ d=Path(__file__).parent
 html="""<!doctype html><html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SmartIntake | H4 v0.2 實測回放</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#fcfcfa;color:#1e2228;font:16px/1.65 system-ui,sans-serif}main{max-width:1240px;margin:auto;padding:2vh 4vw}header,nav{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}header{padding-bottom:14px;border-bottom:1px solid #c7cbd1}b{letter-spacing:1px}a{color:#214fc3}article{display:grid;grid-template-columns:31% 65%;gap:4%;align-items:center;min-height:76vh}h1{font-size:clamp(26px,3vw,46px);line-height:1.25;margin:14px 0}p{font-size:19px}small{color:#626973}button{background:white;border:1px solid #c7cbd1;border-radius:3px;color:inherit;font:inherit;cursor:pointer;padding:9px 15px}#go{background:#214fc3;color:white}button:disabled{opacity:.4}progress{height:5px;width:100%;accent-color:#214fc3}img{width:100%;height:73vh;object-fit:contain}section{background:#202932;color:#fff;border-radius:22px;padding:26px;max-height:72vh;overflow:auto}section div{border-bottom:1px solid #40525d;padding:15px 0}section div:last-child{border:none}strong{color:#84dec1}pre{font:16px/1.7 system-ui;white-space:pre-wrap;margin:6px 0}i{font-style:normal;color:#aabdc8;font-size:14px}nav{justify-content:flex-start;margin:20px 0}@media(max-width:760px){article{display:block}img{height:auto}main{padding-bottom:32px}p{font-size:16px}}
+:root {
+  --bg: #fcfcfa;
+  --card: #FFFFFF;
+  --text: #1e2228;
+  --muted: #626973;
+  --line: #d4d6d8;
+  --border: #c7cbd1;
+  --input: #a5adbd;
+  --accent: #214fc3;
+  --accent-soft: #E8EFFC;
+  --accent-ink: #214fc3;
+  --warn-bg: #FFF7ED;
+  --warn-ink: #a6500b;
+  --chip: #eef2fb;
+  font-family: "Inter", "PingFang TC", "Noto Sans TC", system-ui, sans-serif;
+  font-size: 14px;
+  color: var(--text);
+  background: #fcfcfa;
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+button, input { font-family: inherit; font-size: inherit; color: inherit; }
+a { color: #214fc3; text-decoration: none; }
+.title { margin: 4px 0 0; font-size: 26px; font-weight: 700; }
+.h2 { margin: 0; font-size: 16px; font-weight: 700; }
+.muted { color: var(--muted); }
+.small { font-size: 13px; }
+.tiny { font-size: 11px; }
+.error { color: #B91C1C; }
+.card { box-shadow:inset 0 0 0 1px #e5e7ec; background: var(--card); border-radius: 20px; padding: 20px; }
+.unit { font-size: 15px; font-weight: 500; color: var(--muted); }
+.btn:disabled { opacity: .45; cursor: not-allowed; }
+.btn-primary { background: var(--accent); color: #fff; font-weight: 500; }
+.btn-light { background: #fff; color: var(--text); border: 1px solid var(--border); }
+.btn-lg { height: 52px; border-radius: 14px; font-size: 16px; }
+.btn-sm { height: 36px; padding: 0 12px; white-space: nowrap; flex: none; }
+.link-btn { background: none; border: 0; color: #214fc3; cursor: pointer; padding: 8px 0; }
+.input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+.input-num { width: 96px; text-align: right; font-weight: 700; font-size: 17px; }
+.pill { font-size: 12px; color: var(--muted); background: var(--chip); padding: 3px 8px; border-radius: 999px; white-space: nowrap; }
+.live-weight { font-size: 24px; font-weight: 700; display: flex; align-items: baseline; gap: 2px; }
+.live-weight.off { color: #757d89; }
+.dot-stable { width: 8px; height: 8px; border-radius: 50%; background: #16A34A; margin-left: 6px; align-self: center; }
+.btn {
+  display:inline-flex;align-items:center;justify-content:center;gap:8px;
+  min-height:44px;padding:0 16px;border-radius:10px;border:0;cursor:pointer;
+}
+.btn.btn-light {border:1px solid var(--border)}
+.btn.btn-lg {border-radius:14px}
+.btn:hover:not(:disabled) {filter:brightness(.94)}
+button:focus-visible, a:focus-visible {outline:2px solid var(--accent);outline-offset:3px}
+
+body {background:var(--bg);line-height:1.55}
+main {max-width:1240px;margin:auto;padding:24px 20px}
+header,nav {display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+header {padding:0 0 18px;border-bottom:1px solid var(--line)}
+article {display:grid;grid-template-columns:32% 68%;align-items:center;min-height:75vh}
+article>div:first-child {box-shadow:inset 0 0 0 1px #e5e7ec;background:var(--card);padding:24px;border-radius:20px}
+h1 {font-size:26px;line-height:1.3;margin:8px 0}
+p {color:var(--muted);font-size:16px}
+small {font-size:12px;color:var(--muted)}
+#step {color:var(--accent-ink);font-size:13px}
+progress {width:100%;height:6px;accent-color:var(--accent)}
+nav {justify-content:flex-start;margin:16px 0}
+nav .btn {padding:0 12px}
+img {width:100%;display:block;max-height:75vh;object-fit:contain}
+footer {padding-top:12px;border-top:1px solid var(--line)}
+@media(max-width:800px){article{display:block;margin:16px 0;min-height:0}article>div:first-child{padding:18px}main{padding:20px 12px}nav .btn{padding:0 9px}}
 </style><main><header><b>SmartIntake　/　H4 v0.2 雙秤使用者切換</b><a href="http://127.0.0.1:18087/" target="_blank">開啟本機操作頁 ↗</a></header>
-<article><div><b id="step"></b><h1 id="title"></h1><p id="note"></p><progress id="meter" max="8"></progress><nav><button id="prev">上一步</button><button id="go">下一步 →</button><button id="play">自動播放</button></nav><small id="source"></small></div><div id="view"></div></article>
+<article><div><b id="step"></b><h1 id="title"></h1><p id="note"></p><progress id="meter" max="8"></progress><nav><button class="btn btn-light" id="prev">上一步</button><button class="btn btn-primary" id="go">下一步 →</button><button class="btn btn-light" id="play">自動播放</button></nav><small id="source"></small></div><div id="view"></div></article>
 <footer><small>本機實測回放　·　可用 ← → 換頁　·　換人通知僅寫入本機佇列，未連線正式 Bot 或實體秤。</small></footer></main>
 <script>
 const photos=PHOTOS;
