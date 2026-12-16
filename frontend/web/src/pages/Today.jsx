@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { AuthError, getPending, getWaterToday, resolvePending } from "../api.js";
 import { ChatIcon } from "../icons.jsx";
 import AskAI from "../AskAI.jsx";
+import LiveScales from "../LiveScales.jsx";
 import { ml, timeLabel, todayLabel } from "../format.js";
 
 const R = 46;
@@ -120,6 +121,8 @@ export default function Today({ onAuthLost }) {
           </div>
         )}
       </section>
+
+      <LiveScales />
 
       <section className="card stack-14">
         <div className="row between baseline">
