@@ -87,6 +87,14 @@ class TestNormal(unittest.TestCase):
         rig.drink(500, 497)   # 3 g noise
         self.assertEqual(rig.records(), [])
 
+    def test_record_range_is_10_to_500_inclusive(self):
+        rig = Rig()
+        rig.switch("U1")
+        rig.drink(800, 790)   # exactly 10
+        rig.drink(790, 290)   # exactly 500
+        rig.drink(900, 399)   # 501: out of range
+        self.assertEqual(rig.records(), [("U1", 10.0), ("U1", 500.0)])
+
     def test_unstable_readings_reset_counters(self):
         rig = Rig()
         rig.switch("U1")

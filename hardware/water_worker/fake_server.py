@@ -12,7 +12,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional
 
-MIN_RECORD_G = 10.0  # proposed: ignore scale noise below 10 g
+MIN_RECORD_G = 10.0   # aligned with H4 v0.2 API: 10–500 mL inclusive, raw difference
+MAX_RECORD_G = 500.0
 
 
 @dataclass
@@ -93,9 +94,10 @@ class FakeServer:
         return self._record(e, weight_g)
 
     def _record(self, e: Event, after_g: float) -> Optional[Record]:
-        amount = round(e.before_g - after_g, 2)
-        if amount < MIN_RECORD_G:
-            return None   # refill, noise or nothing drunk
+        diff = e.before_g - after_g
+        if not MIN_RECORD_G <= diff <= MAX_RECORD_G:
+            return None   # refill, noise, nothing drunk, or more than one cup
+        amount = round(diff, 2)
         r = Record(e.owner, e.event_id, amount)
         self.records.append(r)
         return r

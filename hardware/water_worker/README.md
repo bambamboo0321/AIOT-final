@@ -2,7 +2,7 @@
 
 依 `contracts/h4-session.md` v0.2 與 `pi` 的 H4 決議，把水秤從「放回時才送、API 以接收當下的使用者決定歸屬」改成「拿起時就登記、歸屬在拿起當下固定」。
 
-**狀態（2026-12-16）**：狀態機與模擬伺服器測試完成（12 項）。API client、outbox、與 HX711 讀值的串接，等 pi-57 的 API 定案後再做。Pi 上正在運作的 `hardware/scripts/hx711_auto.py`、`sensor_bridge.py` 不受影響。
+**狀態（2026-12-16）**：狀態機與模擬伺服器測試完成（13 項）。pi-57 已用同一套情境對 FakeServer 與 FastAPI＋PostgreSQL 各跑 12/12 通過（`experiments/h4_v2/worker-results.txt`）。API client、outbox、與 HX711 讀值的串接，等 pi-57 的 API 定案後再做。Pi 上正在運作的 `hardware/scripts/hx711_auto.py`、`sensor_bridge.py` 不受影響。
 
 ## 檔案
 
@@ -38,11 +38,11 @@ python3 -m unittest discover -s water_worker/tests -t . -v
 - `baseline`：新主人的起點；若該主人有暫停中的事件，以此重量完成它。
 - `start`：固定 owner、session 版本、拿起前重量；以 `event_id` 冪等。
 - `return`：事件仍在收集中才計算；已暫停則忽略此讀值。
-- 差值 < 10 g 不建立紀錄（模擬伺服器採用此門檻，**v0.2 寫「大於零」，待確認**）。
+- 差值在 10–500 g（含端點，原始差值）才建立紀錄，與 pi-57 的 H4 v0.2 API（`feat/h4-water-resume`）一致。
 
 ## 待做
 
-1. API client（對應 pi-57 v0.2 的 baseline／start／return／binding）與 outbox 重送。
+1. API client（對應 `experiments/h4_v2/sensor.py` 的 binding／start／complete／baseline／event 五個端點）與 outbox 重送。
 2. 讀值迴圈：沿用 Pi 上的 `read_stable_weight`、`hx711_raw`，每 5 秒輪詢綁定版本。
 3. Discord 確認私訊沿用 `sensor_bridge.py` 的做法，收件人取自 API 回傳。
 4. 部署：停用舊服務前，先處理 outbox 內的舊事件（隔離，不補標新 owner）。
