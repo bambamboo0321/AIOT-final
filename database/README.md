@@ -8,7 +8,7 @@ PostgreSQL Schema、版本化 migrations、食品資料來源映射、測試 see
 
 ## 食品資料庫 `food_catalog`（H3，草案）
 
-- Migration：`migrations/20261216_food_catalog.sql`（**尚未在 Supabase 執行**）。欄位對應 `contracts/food.md` 第 6 節。
+- Migration：`migrations/20261216_food_catalog.sql`（2026-12-16 經 `pi` 同意已在 `smartintake-dev` 建立，資料尚未匯入）。欄位對應 `contracts/food.md` 第 6 節。
 - 來源：衛福部食藥署「食品營養成分資料集」（[data.gov.tw/dataset/8543](https://data.gov.tw/dataset/8543)，政府資料開放授權條款第 1 版）。原始檔不放進 repo。
 - 匯入：`scripts/import_tfnd.py`。預設只做 dry run，把結果寫到 `--out-dir`；加 `--apply` 才會以 upsert 寫入（不刪除）。
 

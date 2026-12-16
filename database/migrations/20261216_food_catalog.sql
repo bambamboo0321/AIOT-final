@@ -1,4 +1,8 @@
--- 2026-12-16 H3：食品資料庫 food_catalog（草案，尚未在 Supabase 執行）
+-- 2026-12-16 H3：食品資料庫 food_catalog
+-- 已於 2026-12-16 經 pi 同意，在 smartintake-dev 的 SQL Editor 執行（pi-an）。
+-- 驗證：22 欄、RLS 開啟、0 筆；anon／authenticated 無權限。Supabase 預設權限另外帶入
+--       service_role 的 REFERENCES、TRIGGER、TRUNCATE，經 pi 同意以最後一行收回；
+--       收回後 service_role 只剩 SELECT、INSERT、UPDATE。
 -- 來源：衛生福利部食品藥物管理署「食品營養成分資料集」（政府資料開放平臺 dataset 8543），
 --       政府資料開放授權條款第 1 版。匯入腳本：database/scripts/import_tfnd.py
 -- 欄位對應 contracts/food.md 第 6 節。數值一律「每 100 g 可食部分」，來源沒有的值保持 NULL，不補 0。
@@ -25,7 +29,7 @@ CREATE TABLE IF NOT EXISTS public.food_catalog (
     reference_serving_g     numeric,                       -- 每單位重；來源為 0 時存 NULL
     reference_serving_label text,
     refuse_pct              numeric,                       -- 廢棄率（%）
-    quality_flags           text[] NOT NULL DEFAULT '{}',  -- 匯入檢查發現的疑點，例 macro_sum_over_102
+    quality_flags           text[] NOT NULL DEFAULT ARRAY[]::text[],  -- 匯入檢查發現的疑點，例 macro_sum_over_102
     imported_at             timestamptz NOT NULL DEFAULT now(),
     CONSTRAINT food_catalog_source_code_key UNIQUE (source, source_code),
     CONSTRAINT food_catalog_nonnegative CHECK (
@@ -44,3 +48,5 @@ ALTER TABLE public.food_catalog ENABLE ROW LEVEL SECURITY;  -- 沒有 policy：�
 REVOKE ALL ON public.food_catalog FROM anon, authenticated;
 -- 後端搜尋需要 SELECT；匯入腳本以 upsert 寫入需要 INSERT、UPDATE（不給 DELETE）
 GRANT SELECT, INSERT, UPDATE ON public.food_catalog TO service_role;
+-- Supabase 的預設權限會讓 service_role 多出 TRUNCATE（可一次清空整張表）等權限，收回：
+REVOKE TRUNCATE, TRIGGER, REFERENCES ON public.food_catalog FROM service_role;
