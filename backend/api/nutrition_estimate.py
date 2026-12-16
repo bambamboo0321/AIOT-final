@@ -108,7 +108,7 @@ def build_request(name: str, model: str = DEFAULT_MODEL) -> dict:
         ],
         "response_format": {"type": "json_object"},
         "temperature": 0,
-        "max_completion_tokens": 1024,
+        "max_completion_tokens": 2048,  # gpt-oss reasoning tokens count here; 1024 truncated some JSON
     }
 
 
