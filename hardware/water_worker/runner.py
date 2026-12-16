@@ -1,13 +1,16 @@
 """Water worker: stable readings -> WaterFSM -> H4 API (via outbox) -> Discord DM.
 
+    python3 -m water_worker.runner --check                       # read-only: binding + one live push
     python3 -m water_worker.runner --replay samples.txt          # no GPIO
-    python3 -m water_worker.runner --reader hx711_auto:read_stable_weight
+    python3 -m water_worker.runner --reader water_worker.pi_reader:read
 
-Environment (e.g. systemd EnvironmentFile; never in code or Git):
+Environment (systemd EnvironmentFile; never in code or Git):
     SMARTINTAKE_API_BASE        default http://127.0.0.1:18081
-    SMARTINTAKE_SENSOR_KEY      X-SmartIntake-Sensor-Key
-    DISCORD_BOT_TOKEN           optional; without it pending records stay queued
-    WATER_WORKER_DATA           default hardware/data/water-worker (outbox, logs)
+    SMARTINTAKE_SENSOR_KEY      X-SmartIntake-Sensor-Key (Pi secrets/sensor.env)
+    WATER_DEVICE_ID             default water_scale_01
+    WATER_BOT_TOKEN_VAR         name of the variable holding the bot token (default DISCORD_BOT_TOKEN);
+                                without a token pending records stay queued
+    WATER_WORKER_DATA           default hardware/data/water-worker (outbox; 700/600)
 
 Not done here (by decision d / the H4 lab): switch notices and the 10-minute
 "still using?" reminder are queued by the server and delivered by the Discord
@@ -31,6 +34,7 @@ from typing import Callable, Optional
 from .client import ApiError, H4Client, Unavailable
 from .discord_dm import DiscordRejected, DiscordUnavailable, DmSender
 from .fsm import WaterFSM
+from .live import LivePublisher
 from .outbox import Outbox
 
 log = logging.getLogger("water_worker")
@@ -148,34 +152,57 @@ def reader_source(spec, interval_s):
     read = getattr(importlib.import_module(module), name)
     while True:
         yield read()
-        time.sleep(interval_s)
+        if interval_s:
+            time.sleep(interval_s)
 
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     src = ap.add_mutually_exclusive_group(required=True)
+    src.add_argument("--check", action="store_true", help="read binding and send one live reading; writes no record")
     src.add_argument("--replay", help="text file of readings (testing)")
-    src.add_argument("--reader", help="module:function returning grams or None (e.g. hx711_auto:read_stable_weight)")
-    ap.add_argument("--interval", type=float, default=0.2)
+    src.add_argument("--reader", help="module:function returning grams or None (water_worker.pi_reader:read)")
+    ap.add_argument("--interval", type=float, default=0.0, help="extra sleep between reads (s)")
+    ap.add_argument("--no-live", action="store_true", help="do not push live weight")
     args = ap.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    os.umask(0o077)
 
     key = os.environ.get("SMARTINTAKE_SENSOR_KEY", "")
     if not key:
         print("SMARTINTAKE_SENSOR_KEY is not set", file=sys.stderr)
         return 2
+    base = os.environ.get("SMARTINTAKE_API_BASE", "http://127.0.0.1:18081")
+    device = os.environ.get("WATER_DEVICE_ID", "water_scale_01")
+    client = H4Client(base, key, device_id=device)
+    live = None if args.no_live else LivePublisher(base, key, device)
+
+    if args.check:
+        try:
+            b = client.binding()
+            print(json.dumps({"binding": {k: b.get(k) for k in ("state", "session_version")},
+                              "session_id_present": bool(b.get("session_id"))}))
+        except (Unavailable, ApiError) as exc:
+            print(json.dumps({"binding_error": str(exc)}))
+            return 1
+        if live:
+            print(json.dumps({"live_sent": live.publish(None, "NO_OWNER", None)}))
+        return 0
+
     data = os.environ.get("WATER_WORKER_DATA", str(Path(__file__).resolve().parents[1] / "data" / "water-worker"))
-    token = os.environ.get("DISCORD_BOT_TOKEN", "")
+    token = os.environ.get(os.environ.get("WATER_BOT_TOKEN_VAR", "DISCORD_BOT_TOKEN"), "")
     dm = DmSender(token, Path(data) / "dm-sent.txt") if token else None
     if dm is None:
-        log.warning("DISCORD_BOT_TOKEN not set: pending records stay in the Discord outbox")
-    worker = Worker(H4Client(os.environ.get("SMARTINTAKE_API_BASE", "http://127.0.0.1:18081"), key),
-                    data, dm=dm)
+        log.warning("bot token not set: pending records stay in the Discord outbox")
+    worker = Worker(client, data, dm=dm)
+    log.info("start device=%s api=%s data=%s dm=%s live=%s", device, base, data, dm is not None, live is not None)
 
     source = replay_source(args.replay) if args.replay else reader_source(args.reader, args.interval)
     for weight in source:
         worker.tick()
         worker.on_weight(weight)
+        if live:
+            live.publish(weight, worker.fsm.state, worker.fsm.version)
     worker.flush()
     print(json.dumps({"api_pending": len(worker.api), "dm_pending": len(worker.dms)}))
     return 0
