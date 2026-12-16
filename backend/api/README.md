@@ -72,6 +72,10 @@
 
 `H4_ENABLED=true` 且設定 `WEBAPP_ORIGIN` 時掛載（必須先套用 `database/migrations/20261216_h4_sessions.sql`）：`GET /app/api/scales/status`、`POST /app/api/scales/switch`（需 Origin）、`/internal/discord/h4/scales/*`（Internal Key）、五個 `/internal/sensor/*`（Sensor Key）。規格見 `contracts/h4-scales.md`。啟用後 `live.py` 的秤使用者改由 `h4_status` 決定。直接整合進 `app.py`，不使用 `Dockerfile.h4`／`h4_entry.py`。
 
+## 飲食紀錄路由（`food.py`，pi-an）
+
+`H4_ENABLED=true` 且 `FOOD_ENABLED=true` 時掛載（必須先套用 `database/migrations/20261217_food_records.sql`、`20261217_food_rpc.sql`）：`POST /app/api/food/records`（吃前）、`POST /app/api/food/records/{id}/after`（吃後）、`DELETE /app/api/food/records/{id}`（取消），三個寫入都需要 Origin；`GET /app/api/food/records/{id}`、`GET /app/api/food/today`。重量取自 `live.py` 記憶體中 `food_scale_01` 的最新讀值，綁定者由 `h4_status` 決定，前端只送 `request_id`。規格見 `contracts/food.md`。可調參數：`FOOD_READING_MAX_AGE_S`（2）、`FOOD_EMPTY_G`（5）、`FOOD_AFTER_DEADLINE_LOCAL`（04:00）、`FOOD_PENDING_DAYS`（7）。測試：`.venv/bin/python -m pytest -v backend/api/tests/test_food_api.py`（臨時 PostgreSQL，不連正式庫）。
+
 ## 已知事項
 
 - 早期 N4 路由使用寫死的 `TEST_DISCORD_ID`，Agent 沒有呼叫。
