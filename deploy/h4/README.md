@@ -62,6 +62,9 @@ B1–B5 完成時，**舊流程照常運作**（新端點存在但沒人呼叫�
 | B4 api 重建（12-16 21:19，PR #16，TS=`20261216_211620`） | `webapp.env` 加 `H4_ENABLED=true`、`WEBAPP_ORIGIN=https://smartintake.bambamboo.xyz`；log `H4 scale routes enabled` ✅；`/health` 200、`/app/api/scales/status`／`switch` 未登入 401、`/internal/sensor/*` 無 Key 403、8080 走不到 `/internal/sensor/*`（404）✅。回滾：`backups/api-pre-h4-20261216_211620.tar.gz`、image `api-smartintake-api:pre-h4-20261216_211620`、`secrets/webapp.env.pre-h4-20261216_211620` |
 | 成員清理（12-16 21:46） | 其他對話曾加入 P17-T1／T2／T3／T5，已移除（測試帳號的 Discord ID 是假的，綁到它們會讓正式秤的事件送不到人、干擾 E3）。需要模擬 E3 時再加。現在成員：bambamboo、波吉王子、Coffee__YA3 |
 | PR #19 部署（12-16 21:55，TS=`20261216_215221`） | migration `20261216_h4_food_binding_read.sql` 已在正式庫（`h4_sensor_read` 本體 md5 `0d333cb1…` 一致）；api 只更新 `h4_http.py`。`binding` water／food → 200（同一 session、version 3）、其他裝置 403 `DEVICE_DENIED` ✅ |
+| Discord 指令（12-16 22:27，PR #20＋#24，TS=`20261216_222239`） | Receiver 重建（PR #24 補上 Dockerfile 漏複製的 `h4_switch_ui.py`）；`register_h4_commands.py` 註冊 `/switch-user`、`/scale-status`。實測：`/scale-status` 顯示 bambamboo v3、`/switch-user` 本人重選維持 v3、pi-57 換人 → v4，Web App 同步顯示「波吉王子」✅。回滾：`backups/receiver-pre-h4cmd-20261216_222239.tar.gz`、image `discord-receiver-discord-receiver:pre-h4cmd-20261216_222239` |
+| 食物三表 migration（PR #23） | 由其他對話執行（pi 告知 12-16 22:20）；本檔未另行核對 |
+| 食物秤即時重量（12-16 22:28） | pi-an 的 food-live 服務已推送：Web App 卡片顯示食物秤（state `EMPTY`、−6 g、穩定）。水秤仍離線（B6 未切換） |
 | B5 驗證（12-16 21:24） | 正式網址：組員換成自己 → pi 換回，`h4.binding` version 3、owner bambamboo ✅；Discord `/water` 回歸 ✅ |
 | Mac 實測（12-16 21:14） | 正式庫第一次綁定 → pi（version 1）✅；Discord `/water` 回歸 ✅ |
 | B3 成員（12-16 21:07） | `bambamboo`（pi）、`波吉王子`（pi-57）、`Coffee__YA3`（pi-an）。T1–T5 未加入（E3 需要時再加） |
