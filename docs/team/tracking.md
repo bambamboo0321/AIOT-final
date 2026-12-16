@@ -32,7 +32,7 @@
 | 1 | 差值 ≥ 10 g 才建紀錄，拿掉 500 上限 | 修改 | ✅ 12/16 `7a85e0a`：complete 與恢復都用原始差值 ≥ 10 g，`limits` 表移除 |
 | 2 | Sensor Key 錯誤回 403（原 401） | 修改 | ✅ 12/16 `7a85e0a`：五個 sensor 端點缺漏／空值／錯誤皆 403 |
 | 3 | 改用 PostgREST 呼叫 RPC（正式 api 只有 Supabase REST，沒有資料庫密碼） | 上線需要 | ✅ 12/16 `7b95da8`：`backend/api/h4_rpc.py` 經 db_request 呼叫 RPC（本機 75 項通過，PostgREST live 測試未跑） |
-| 4 | 附 migration（`database/migrations/`），只 GRANT RPC 需要的，不要 DELETE／TRUNCATE | 上線需要 | ✅ 12/16 `20261216_h4_sessions.sql`＋`database/h4-fields.md`，權限符合決定 g。待 pi 核對正式庫（amount_ml 型別／CHECK、sensor_event_id 索引；water_scale_01 已確認）、備份後執行 |
+| 4 | 附 migration（`database/migrations/`），只 GRANT RPC 需要的，不要 DELETE／TRUNCATE | 上線需要 | ✅ 12/16 pi 已在正式庫執行 `20261216_h4_sessions.sql`（Success）；`h4.members` 已加入 pi 與兩位組員帳號（T 帳號待測試時再加） |
 | 5 | 「換成我」API：actor 由伺服器決定（app_users.id），寫進 `contracts/h4-session.md` | 上線需要 | ✅ 12/16 `9b5e01b`／`9cae5ba`：owner 回 {id=app_users.id, name}、Origin 比對 `WEBAPP_ORIGIN`（本機 62 項測試通過） |
 | 6 | 「秤現在是誰的」唯讀 RPC：輸入 device_id，回傳 owner app_users.id 與 session 狀態（Web App 即時重量卡片用） | 上線需要 | ✅ 12/16 `fc0aa66`：status 加 `device_id`（水／食物秤），唯讀交易、不鎖列 |
 
