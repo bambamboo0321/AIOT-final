@@ -113,6 +113,12 @@ class TestParse(unittest.TestCase):
             parse_answer(text)
         self.assertEqual(ctx.exception.reason, "NOT_FINITE:energy_kcal")
 
+    def test_real_catalog_edge_cases_accepted(self):
+        # TFDA values: fibre-rich carbohydrate, shellfish, oil rounding, cracklings
+        for kcal, p, f, c in [(59, 9.8, 1.9, 6.7), (887, 0, 100.3, 0), (837, 17.4, 84.5, 0)]:
+            with self.subTest(kcal=kcal):
+                parse_answer(answer(kcal=kcal, p=p, f=f, c=c))
+
     def test_near_zero_food_uses_absolute_tolerance(self):
         per, _ = parse_answer(answer(kcal=2, p=0.1, f=0, c=0.3))   # e.g. unsweetened tea
         self.assertEqual(per["energy_kcal"], 2.0)

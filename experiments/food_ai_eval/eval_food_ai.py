@@ -25,6 +25,7 @@ import json
 import math
 import os
 import random
+import re
 import sys
 import time
 from collections import OrderedDict, defaultdict
@@ -43,6 +44,13 @@ TFDA_ITEMS = {
     "fat_g": ("粗脂肪",),
     "carbohydrate_g": ("總碳水化合物",),
 }
+
+
+def clean_name(name):
+    """Drop catalog-only notes a user would never type: 平均值, (7月取樣), (2025年取樣)."""
+    name = re.sub(r"[（(][^()（）]*取樣[)）]", "", name)
+    name = re.sub(r"平均值$", "", name)
+    return name.strip() or name
 
 
 def _num(text):
@@ -84,7 +92,8 @@ def load_catalog(path):
         for key, candidates in TFDA_ITEMS.items():
             per[key] = next((items[fid][c] for c in candidates if items[fid].get(c) is not None), None)
         if name and None not in per.values():
-            foods.append({"id": fid, "name": name, "category": cat, "per_100g": per})
+            foods.append({"id": fid, "name": clean_name(name), "catalog_name": name,
+                          "category": cat, "per_100g": per})
     return foods
 
 
@@ -112,9 +121,9 @@ def dry_run_transport(truth_by_name, seed):
     def transport(payload, _key):
         name = json.loads(payload["messages"][1]["content"].split("：", 1)[1])
         t = truth_by_name[name]
-        noisy = {k: max(0.0, round(v * rng.uniform(0.8, 1.2), 1)) for k, v in t.items()}
+        noisy = {k: min(100.0, max(0.0, round(v * rng.uniform(0.8, 1.2), 1))) for k, v in t.items()}
         p, f, c = noisy["protein_g"], noisy["fat_g"], noisy["carbohydrate_g"]
-        noisy["energy_kcal"] = round(4 * p + 4 * c + 9 * f, 1)
+        noisy["energy_kcal"] = min(900.0, round(4 * p + 4 * c + 9 * f, 1))
         return json.dumps({"recognized": True, "per_100g": noisy, "confidence": "medium"})
 
     return transport
@@ -154,6 +163,8 @@ def main(argv=None):
     if not foods:
         raise SystemExit("No usable foods in catalog")
     truth = {f["name"].lower(): f["per_100g"] for f in foods}
+    if len(truth) < len(foods):
+        print("WARN: duplicate names after cleaning; dry-run truth may mix them", file=sys.stderr)
 
     if args.dry_run:
         transport, key = dry_run_transport(truth, args.seed), None
@@ -169,7 +180,8 @@ def main(argv=None):
         if calls >= args.max_calls:
             print(f"STOP: --max-calls {args.max_calls} reached", file=sys.stderr)
             break
-        rec = {"type": "food", "name": f["name"], "category": f["category"], "truth": f["per_100g"]}
+        rec = {"type": "food", "name": f["name"], "catalog_name": f.get("catalog_name", f["name"]),
+               "category": f["category"], "truth": f["per_100g"]}
         calls += 1
         try:
             est = estimate_per_100g(f["name"], api_key=key, transport=transport)

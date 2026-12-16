@@ -36,8 +36,13 @@ CONFIDENCE = ("low", "medium", "high")
 
 # Plausibility limits per 100 g. Pure fat is about 900 kcal / 100 g.
 ENERGY_MAX = 900.0
-ENERGY_REL_TOL = 0.20      # |kcal - (4P + 4C + 9F)| allowed, relative ...
-ENERGY_ABS_TOL = 15.0      # ... or absolute, for near-zero foods (tea, water)
+MACRO_MAX = 101.0          # per nutrient; lab values for pure oil reach 100.3 g
+MACRO_SUM_MAX = 102.0      # rounding in lab data (e.g. pork cracklings 101.9 g)
+# Energy must lie between Atwater with carbohydrate at 1 kcal/g (TFDA total
+# carbohydrate includes fibre, which yields little energy) and at 4 kcal/g,
+# widened by 20 % or 15 kcal. Checked against all 2,160 complete TFDA foods.
+ENERGY_REL_TOL = 0.20
+ENERGY_ABS_TOL = 15.0
 
 SYSTEM_PROMPT = (
     "你是營養資料估算器，只負責估算一種食物「每 100 公克可食部分」的營養素參考值。\n"
@@ -148,12 +153,14 @@ def check_plausible(per: Dict[str, float]) -> None:
     if not 0 <= kcal <= ENERGY_MAX:
         raise EstimateRejected("ENERGY_OUT_OF_RANGE")
     for k in ("protein_g", "fat_g", "carbohydrate_g"):
-        if not 0 <= per[k] <= 100:
+        if not 0 <= per[k] <= MACRO_MAX:
             raise EstimateRejected(f"OUT_OF_RANGE:{k}")
-    if p + f + c > 100:
+    if p + f + c > MACRO_SUM_MAX:
         raise EstimateRejected("MACROS_OVER_100G")
-    atwater = 4 * p + 4 * c + 9 * f
-    if abs(kcal - atwater) > max(ENERGY_ABS_TOL, ENERGY_REL_TOL * max(kcal, atwater)):
+    low = 4 * p + 9 * f + 1 * c
+    high = 4 * p + 9 * f + 4 * c
+    if kcal < min(low * (1 - ENERGY_REL_TOL), low - ENERGY_ABS_TOL) or \
+            kcal > max(high * (1 + ENERGY_REL_TOL), high + ENERGY_ABS_TOL):
         raise EstimateRejected("ENERGY_INCONSISTENT")
 
 
