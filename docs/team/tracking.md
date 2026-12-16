@@ -38,6 +38,19 @@
 
 12/16 pi 決定：#5 已合併（`bddd82d`）；#6／#7／#8 請 pi-57 關閉，有用部分依新規則重開；pi-57 已獲 Supabase Developer（遵守 Supabase 五條規則）；搬進 `backend/api` 由 pi-57 開 PR，部署由 pi 負責。`7b95da8` 審查通過；PR #11 因 `docs/status/pi-57.md` 衝突待 pi-57 解掉後合併。未接上：outbox 通知派送、`h4_tick` 排程、水秤 Worker 改呼叫新端點。
 
+#### pi-57 — 追加（12/16 送出，PR #11 留言）
+
+| # | 要求 | 狀態 |
+|---|---|---|
+| B0 | 放寬 migration 預檢，接受 `WHERE sensor_event_id IS NOT NULL` 部分唯一索引；解 `pi-57.md` 衝突 | ⬜ |
+| B1 | 正式版維持 Worker 5 個端點的路徑、回傳欄位、409 代碼與冪等 | ⬜ |
+| B2 | 換人通知＋10 分鐘提醒按鈕方案（outbox 派送、`custom_id`、取消呼叫的 API），開新 PR | ⬜ |
+| B3 | `h4_tick` 排程方式提案 | ⬜ |
+| B4 | Discord `/water today` 註冊，準備端對端測試 4 組 | ⬜ |
+| B5 | 依新規則處理 #6／#7／#8 | ⬜ |
+
+pi 自己進行中（不交代）：水秤 Worker 接 pi-57 API（`feat/h4-water-worker`）、E5 報告加食物 AI 估算、刪 Groq food-eval 金鑰、記錄 pi-an Supabase 權限時間；待決定：`feat/food-ai-estimate` 是否開 PR 合併。
+
 不用做：食物秤事件（食物秤只共用綁定，見 `h4-decisions.md`「食物秤流程」）；不要動現行 `/internal/sensor/water-event-for-discord`。
 
 ### pi-an — H3 待辦
@@ -52,6 +65,18 @@
 | 5 | Web App 飲食頁需要：食品資料庫、食物紀錄、即時淨重（`H3-pi-an.md` §8、`scale-live.md` kind=food） | 🟡 12/16 食品資料庫建表 SQL＋匯入腳本（2,213 種）與 `contracts/food.md` 只在本機，尚未 push；Supabase Developer 權限已給，將以 PR 送審 |
 | 6 | E1 食物秤精度：4–5 個已知重量，每個 5 次，MAE／RMSE／最大誤差，原始資料 `/srv/smartintake/shared/h3/` | 🟡 12/16 腳本完成（本機分支，未 push），未實測：缺以其他可信秤確認過的參考物品 |
 | 7 | 校正砝碼 233.5 g 或 233.7 g，實測確認 | ✅ 12/16 pi：差 0.2 g 在可接受的 1 g 內，不需再確認（E1 仍要量，參考物可用砝碼與硬幣） |
+
+
+#### pi-an — 食物 AI 估算（12/16 送出，PR #5 留言；來源：P1-7／食物估算對話）
+
+| # | 要求 | 狀態 |
+|---|---|---|
+| A1 | 接 `feat/food-ai-estimate` 的 `nutrition_estimate.py`，只在資料庫查不到時用 | ⬜ |
+| A2 | 估算前選「生／熟／乾燥」接在名稱後 | ⬜ |
+| A3 | `needs_review` 為 True → 可編輯欄位、確認後才存；high 也標示並可撤銷 | ⬜ |
+| A4 | `nutrition_source` 三種＋AI 估算的 model／prompt_version／estimated_at／response_sha256；快取表 `food_ai_estimates`（migration PR） | ⬜ |
+| A5 | Groq 金鑰不進程式／GitHub，由 pi 放 Pi secrets | ⬜ |
+| A6 | 酒類走手動輸入 | ⬜ |
 
 PR #2（H3）已看過：GPIO guard 擋 5/6、測試完整 👍。
 12/16 已合併 PR #2 進 main（`4bf6e33`）；合併前在 `cbbc64a`＋最新 main 本機實跑 31 個 unittest 通過。
