@@ -28,6 +28,9 @@ from typing import Callable, Dict, MutableMapping, Optional
 PROMPT_VERSION = "food-est-v1"
 DEFAULT_MODEL = "openai/gpt-oss-20b"
 GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
+# Groq sits behind Cloudflare, which answers 403 to urllib's default
+# "Python-urllib/3.x" User-Agent, so send our own.
+USER_AGENT = "SmartIntake-nutrition-estimate/1.0"
 
 NAME_MAX_CHARS = 50
 GRAMS_MAX = 5000.0
@@ -173,7 +176,8 @@ def groq_transport(payload: dict, api_key: str, timeout: float = 30.0) -> str:
     req = urllib.request.Request(
         GROQ_URL,
         data=json.dumps(payload).encode("utf-8"),
-        headers={"Content-Type": "application/json", "Authorization": f"Bearer {api_key}"},
+        headers={"Content-Type": "application/json", "Authorization": f"Bearer {api_key}",
+                 "User-Agent": USER_AGENT, "Accept": "application/json"},
         method="POST",
     )
     try:
