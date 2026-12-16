@@ -3,7 +3,7 @@ import os
 from urllib.parse import urlsplit
 from secrets import compare_digest
 from typing import Literal
-from uuid import UUID, uuid4
+from uuid import UUID
 
 import psycopg
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
@@ -24,12 +24,21 @@ class DiscordActor(BaseModel):
     discord_user_id: str = Field(pattern=r"^[0-9]{17,20}$")
 
 
+# Both device names resolve to the one lab station. This is not a sensor write grant.
+DeviceId = Literal["water_scale_01", "food_scale_01"]
+
+
+class DiscordStatus(DiscordActor):
+    device_id: DeviceId | None = None
+
+
 class DiscordSwitch(Switch, DiscordActor):
     pass
 
 
 class Snapshot(BaseModel):
     outcome: Literal["status", "changed", "unchanged"]
+    state: Literal["unbound", "active"]
     owner: str | None
     version: int
     session_id: UUID | None
@@ -69,21 +78,25 @@ def router(connect, session_secret, receiver_key, webapp_origin=None):
 
     def operate(identity: UUID | str, response: Response, switch: Switch | None = None):
         response.headers["Cache-Control"] = "private, no-store"
-        body = {"action": "status", "view": "scales"}
-        rid = uuid4()
-        if switch is not None:
-            body.update(action="switch", version=switch.expected_version)
-            rid = switch.request_id
+        actor = (identity, None) if isinstance(identity, UUID) else (None, identity)
         try:
             with connect() as db, db.transaction():
+                if switch is None:
+                    db.execute("SET TRANSACTION READ ONLY")
                 db.execute("SET LOCAL lock_timeout='750ms'")
                 db.execute("SET LOCAL statement_timeout='1500ms'")
-                row = db.execute("""
-                    SELECT h4_lab.operate(id, %s, %s) FROM h4_lab.member
-                    WHERE app_user_id=%s OR discord_id=%s
-                """, (rid, Jsonb(body),
-                      identity if isinstance(identity, UUID) else None,
-                      identity if isinstance(identity, str) else None)).fetchone()
+                if switch is None:
+                    row = db.execute("""
+                        SELECT h4_lab.scale_snapshot(s, m.id, 'status', statement_timestamp())
+                        FROM h4_lab.member m CROSS JOIN h4_lab.station s
+                        WHERE m.app_user_id=%s OR m.discord_id=%s
+                    """, actor).fetchone()
+                else:
+                    body = dict(action="switch", view="scales", version=switch.expected_version)
+                    row = db.execute("""
+                        SELECT h4_lab.operate(id, %s, %s) FROM h4_lab.member
+                        WHERE app_user_id=%s OR discord_id=%s
+                    """, (switch.request_id, Jsonb(body), *actor)).fetchone()
                 if not row:
                     raise HTTPException(403, "NOT_A_MEMBER")
                 result = row[0]
@@ -95,7 +108,8 @@ def router(connect, session_secret, receiver_key, webapp_origin=None):
             raise HTTPException(503, "TEMPORARILY_UNAVAILABLE") from None
 
     @routes.get("/app/api/scales/status")
-    def web_status(response: Response, uid: UUID = Depends(web_actor)) -> Snapshot:
+    def web_status(response: Response, device_id: DeviceId | None = None,
+                   uid: UUID = Depends(web_actor)) -> Snapshot:
         return operate(uid, response)
 
     @routes.post("/app/api/scales/switch")
@@ -106,7 +120,7 @@ def router(connect, session_secret, receiver_key, webapp_origin=None):
         return operate(uid, response, body)
 
     @routes.post("/internal/discord/h4/scales/status", dependencies=[Depends(receiver)])
-    def discord_status(body: DiscordActor, response: Response) -> Snapshot:
+    def discord_status(body: DiscordStatus, response: Response) -> Snapshot:
         return operate(body.discord_user_id, response)
 
     @routes.post("/internal/discord/h4/scales/switch", dependencies=[Depends(receiver)])

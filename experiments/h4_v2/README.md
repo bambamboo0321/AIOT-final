@@ -16,7 +16,7 @@
 - sensor.py 提供契約的五個 /internal/sensor 端點，api.create_app 注入本機連線工廠、合成身分與 Worker 金鑰。測試用 /h4 指令只模擬已驗證的身分。正式 Receiver、身分映射、排程與派送尚待對接。沒有修改現行 water-event-for-discord。
 - 本機白名單暫用 water_scale_01。Worker 需每 5 秒讀 binding。切換時若還有杯子，先等舊杯移走；已空秤則等穩定放杯。只送第一個可信穩定值至 baseline。若拿起前還沒有 baseline，API 會回 409 NO_BASELINE。完整範例見 test_water.py 的 test_worker_resume 和 test_h4_26_worker_trace。
 - 成功回應與已保存的衝突均使用原操作、ID、相同內容重送。回覆保留原始 recipient_discord_id，Worker 須用 record_id 去重確認私訊。暫停事件由 baseline 唯一恢復，舊 complete 即使延遲也不寫新讀值。換人通知與提醒意圖保存在 outbox，Worker 以 GET event 核對再通知，不可由兩個派送者重複送。提醒以伺服器接受 start 的時間為基準，observed_at 另存供核對。
-- 依審查決議，原始差值 ≥ 10 g 建立 pending，取消 500 mL 上限。Sensor Key 缺漏或無效統一回 403。台北日界與暫停時亦於滿十分鐘提醒一次仍待確認。D3 食物端點仍待 pi-an。部署前需驗證正式 device_id、成員對照、RPC 權限、Worker 自動重送、跨日排程及通知送達。
+- 依審查決議，原始差值 ≥ 10 g 建立 pending，取消 500 mL 上限。Sensor Key 缺漏或無效統一回 403。台北日界與暫停時亦於滿十分鐘提醒一次仍待確認。食物秤僅共用綁定。部署前需驗證正式 device_id、成員對照、RPC 權限、Worker 自動重送、跨日排程及通知送達。
 
 ## H4 v0.2 互動展示
 
@@ -76,13 +76,13 @@ git fetch origin feat/h4-water-worker
 
 ## App／Discord 共用切換與狀態（2026-12-16 本機提案）
 
-[共用介面契約](../../contracts/h4-scales.md) 的路徑與欄位待 pi 確認。兩個入口共用同一個 PostgreSQL 交易與版本，飲水秤和食物秤使用同一份 owner。食物事件仍待 D3。沒有更改舊版 /internal/discord/h4、正式 Web App、Receiver、Worker 契約或舊展示。
+[共用介面契約](../../contracts/h4-scales.md) 的四個路徑已採用。兩台秤共用一份綁定。查詢為唯讀且不鎖列；省略 device_id 查場域，指定 water_scale_01 或 food_scale_01 查共用綁定，其他值回 422。沒有更改舊版 /internal/discord/h4、正式 Web App、Receiver、Worker 契約或舊展示。
 
 | 入口 | 方法與路徑 | 身分及輸入 |
 | --- | --- | --- |
-| App 查詢 | GET /app/api/scales/status | 已簽章的 si_session Cookie |
+| App 查詢 | GET /app/api/scales/status | 已簽章的 si_session Cookie，query 可帶 device_id |
 | App 換成我 | POST /app/api/scales/switch | 同一 Cookie，JSON 傳 request_id (UUID)、expected_version (非負整數) |
-| Discord 查詢 | POST /internal/discord/h4/scales/status | X-SmartIntake-Internal-Key，JSON 傳 discord_user_id |
+| Discord 查詢 | POST /internal/discord/h4/scales/status | X-SmartIntake-Internal-Key，JSON 傳 discord_user_id，可帶 device_id |
 | Discord 換成我 | POST /internal/discord/h4/scales/switch | 同一 Receiver 金鑰與身分，另傳 request_id、expected_version |
 
 Web 只用已驗證 Cookie 內的 uid 對應 app_users.id。Discord 只信任已驗簽的 Receiver，必須由 Receiver 取互動本人的 Discord ID，不能用使用者輸入的 ID。本機以合成 UUID 或受信任的 Discord ID 對應同一份成員白名單。前端不可取得 Receiver 或 Worker 金鑰。正式上線前需核對 app_users、反向代理 Origin、Receiver 驗簽與成員管理。
@@ -91,7 +91,7 @@ Web 只用已驗證 Cookie 內的 uid 對應 app_users.id。Discord 只信任已
 
 ```json
 {
-  "outcome": "status", "owner": "T2", "is_mine": false,
+  "outcome": "status", "state": "active", "owner": "T2", "is_mine": false,
   "version": 2, "session_id": "323ec727-2864-4838-9518-4b874b2fbf9f",
   "ready": false, "water_state": "idle", "my_water_state": "suspended"
 }
@@ -116,14 +116,14 @@ Web 只用已驗證 Cookie 內的 uid 對應 app_users.id。Discord 只信任已
 
 ```sh
 base=http://127.0.0.1:18088
-curl -s -b "si_session=$T1" "$base/app/api/scales/status"
+curl -s -b "si_session=$T1" "$base/app/api/scales/status?device_id=water_scale_01"
 curl -s -b "si_session=$T1" -H "Origin: $base" -H 'Content-Type: application/json' \
   -d "{\"request_id\":\"$(uuidgen)\",\"expected_version\":0}" "$base/app/api/scales/switch"
 curl -s -H "X-SmartIntake-Internal-Key: $RECEIVER" -H 'Content-Type: application/json' \
   -d "{\"discord_user_id\":\"$DID_T2\"}" "$base/internal/discord/h4/scales/status"
 curl -s -H "X-SmartIntake-Internal-Key: $RECEIVER" -H 'Content-Type: application/json' \
   -d "{\"discord_user_id\":\"$DID_T2\",\"request_id\":\"$(uuidgen)\",\"expected_version\":1}" "$base/internal/discord/h4/scales/switch"
-curl -s -b "si_session=$T1" "$base/app/api/scales/status"
+curl -s -b "si_session=$T1" "$base/app/api/scales/status?device_id=water_scale_01"
 ```
 
-[本機驗證結果](scales-results.txt) 通過 53 項（另有 1 項 Starlette／AnyIO 棄用警告）。涵蓋並發、重送、非成員、代選、多人暫停、恢復及鎖逾時。Worker 原 12 個情境在 FakeServer 與 FastAPI＋PostgreSQL 各通過 12 項。另以本機 HTTP 呼叫四個入口，確認 T1 能讀到 T2 接手後的 v2。沒有執行實機 E3。
+[本機驗證結果](scales-results.txt) 通過 59 項（另有 1 項 Starlette／AnyIO 棄用警告）。涵蓋並發、重送、非成員、代選、多人暫停、恢復及鎖逾時。Worker 原 12 個情境在 FakeServer 與 FastAPI＋PostgreSQL 各通過 12 項。另以本機 HTTP 呼叫四個入口，確認 T1 能讀到 T2 接手後的 v2。沒有執行實機 E3。

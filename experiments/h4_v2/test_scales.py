@@ -87,7 +87,7 @@ def test_round_trip(client, db):
     initial = web(c, 1)
     assert "no-store" in initial.headers["cache-control"]
     assert initial.json() == bot(c, 1).json() == dict(
-        owner=None, version=0, session_id=None, ready=False, is_mine=False,
+        state="unbound", owner=None, version=0, session_id=None, ready=False, is_mine=False,
         outcome="status", water_state="idle", my_water_state="idle")
     first = web(c, 1, command(0)).json()
     assert first["owner"] == "T1" and first["is_mine"] and not first["ready"]
@@ -246,3 +246,47 @@ def test_origin_from_environment(monkeypatch):
                        webapp_origin=config)
     monkeypatch.setenv("WEBAPP_ORIGIN", ORIGIN)
     create_app(None, {}, "worker", session_secret="web", receiver_key="bot")
+
+
+def by_device(client, name):
+    app = client.get(WEB+"status", params={"device_id": name}, headers=cookie(1))
+    discord = client.post(BOT+"status", headers=RECEIVER,
+                          json={"device_id": name, "discord_user_id": did(1)})
+    return app, discord
+
+
+@pytest.mark.parametrize("name", ["water_scale_01", "food_scale_01"])
+def test_status_reads_committed_snapshot_during_switch(client, db, name):
+    assert web(client, 1, command(0)).json()["state"] == "active"
+    committed = web(client, 1).json()
+    with db.transaction(force_rollback=True):
+        db.execute("UPDATE h4_lab.station SET owner='T2', version=version+1")
+        for response in by_device(client, name):
+            assert response.status_code == 200
+            assert response.json() == committed
+    assert db.execute("SELECT count(*) FROM h4_lab.receipt").fetchone() == (1,)
+
+
+def test_status_never_takes_station_row_lock(client, db):
+    web(client, 1, command(0))
+    with db.transaction():
+        db.execute("SELECT * FROM h4_lab.station FOR UPDATE")
+        assert bot(client, 1).raise_for_status().json() == web(client, 1).raise_for_status().json()
+
+
+@pytest.mark.parametrize("name", ["unknown", ""])
+def test_status_rejects_unknown_device(client, name):
+    for response in by_device(client, name):
+        assert response.status_code == 422
+
+
+def test_read_does_not_process_midnight_or_change_event(client, db):
+    bound = web(client, 1, command(0)).json()
+    baseline(client, 1, 450)
+    lift(client, bound)
+    bot(client, 2, command(1))
+    db.execute("UPDATE h4_lab.water_event SET suspended_at=now()-interval '1 day'")
+    for result in by_device(client, "food_scale_01"):
+        assert result.json()["my_water_state"] == "idle"
+    assert db.execute("SELECT state FROM h4_lab.water_event").fetchall() == [("suspended",)]
+    assert db.execute("SELECT count(*) FROM h4_lab.outbox").fetchone() == (1,)

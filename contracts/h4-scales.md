@@ -6,9 +6,9 @@
 
 | 方法與路徑 | 身分來源 | JSON 欄位 |
 | --- | --- | --- |
-| GET /app/api/scales/status | Web Session | 無 |
+| GET /app/api/scales/status | Web Session | 可選 query 參數 device_id |
 | POST /app/api/scales/switch | Web Session | request_id、expected_version |
-| POST /internal/discord/h4/scales/status | 已驗簽的 Receiver | discord_user_id |
+| POST /internal/discord/h4/scales/status | 已驗簽的 Receiver | discord_user_id、可選 device_id |
 | POST /internal/discord/h4/scales/switch | 已驗簽的 Receiver | discord_user_id、request_id、expected_version |
 
 - Web 換人必須帶唯一的 Origin，與設定 WEBAPP_ORIGIN（例如 `https://smartintake.bambamboo.xyz`，不含路徑或結尾斜線）完全一致。缺少、重複或不符均回 403 INVALID_ORIGIN。不得取用後端 HTTP 網址或代理標頭推測來源。狀態查詢與 Discord 不需 Origin。
@@ -22,13 +22,15 @@ Web 換人範例，若由 Receiver 呼叫，另加其驗證後的 discord_user_i
 {"request_id":"aa25810b-20f7-4272-817d-15ff2de3b4dc","expected_version":1}
 ```
 
+兩個 status 入口都可以省略 device_id，或指定 water_scale_01、food_scale_01。兩台秤查詢同一場域，回傳同一個 session；其他裝置回 422。此處只查綁定，不授予食物秤事件寫入權。state 表示 session 狀態（unbound 或 active）。ready、water_state、my_water_state 只描述水秤。
+
 ## 共用 200 回應
 
 T1 拿杯，T2 接手後由 T1 查詢的範例。
 
 ```json
 {
-  "outcome":"status", "owner":"T2", "version":2,
+  "outcome":"status", "state":"active", "owner":"T2", "version":2,
   "session_id":"323ec727-2864-4838-9518-4b874b2fbf9f",
   "is_mine":false, "ready":false,
   "water_state":"idle", "my_water_state":"suspended"
@@ -38,7 +40,7 @@ T1 拿杯，T2 接手後由 T1 查詢的範例。
 - outcome 為 status（查詢）、changed（實際換人）或 unchanged（本人重選）。實際換人立即生效，雙秤共用新 session_id（UUID）與遞增一次的 version。原事件保留 owner 與前重，通知同交易入列。同人重選保留基準及版本。
 - owner 是共用成員代號，is_mine 表示是否為查詢者。初始 owner、session_id 為 null，version 為 0，is_mine、ready 為 false。
 - water_state 表示目前綁定者，my_water_state 表示本人，取值為 idle（閒置）、lifted（拿起中）、suspended（暫停中）。已綁定且 idle、ready=false 時等待水秤基準。原主人換回仍暫停，收到穩定 baseline 才恢復。待確認紀錄不算進行中事件。回應不揭露重量、事件 ID 或 Discord ID。
-- 查詢與切換均取場域鎖內快照。重送回原快照，之後應查詢最新狀態。不得快取個人結果。
+- 查詢用唯讀交易的單一 SELECT，不鎖資料列、不執行日結；跨台北午夜已失效的暫停事件不再顯示。切換仍在場域鎖內產生快照。重送回原快照，之後應查詢最新狀態。不得快取個人結果。
 
 | HTTP | detail 或原因 | 用戶端處理 |
 | --- | --- | --- |
@@ -51,7 +53,7 @@ T1 拿杯，T2 接手後由 T1 查詢的範例。
 
 ## Sensor 修訂
 
-五個 /internal/sensor 端點的 X-SmartIntake-Sensor-Key 缺漏、空值或錯誤統一回 403，detail 為 Forbidden。裝置白名單仍限 water_scale_01。D3 由 pi-an 決定後再補食物事件。
+五個 /internal/sensor 端點的 X-SmartIntake-Sensor-Key 缺漏、空值或錯誤統一回 403，detail 為 Forbidden。裝置白名單仍限 water_scale_01。食物秤只共用綁定，不走水秤事件端點。
 
 complete 與恢復用的 baseline 都用「拿起前重量 − 放回重量」原始差值判定。差值 ≥ 10 g 才建立 pending，無 500 mL 上限。單次感測值仍須在 (0, 10000] g。差值 ≤ 0 時 complete 回 no_record/refill，0 至 10 g 之間回 no_record/out_of_range。兩者在恢復時均回 resumed=null 並更新基準。FakeServer f186359 先取兩位小數，9.999 g 等臨界值可能與本機 API 不同。
 
