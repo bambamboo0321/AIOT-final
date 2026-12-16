@@ -190,7 +190,8 @@ def main(argv=None):
             rec["model"], rec["prompt_version"] = est.model, est.prompt_version
         except EstimateRejected as exc:
             rec["rejected"] = exc.reason
-            if exc.reason in ("UPSTREAM_HTTP_429", "UPSTREAM_HTTP_401", "UPSTREAM_HTTP_403", "NO_API_KEY"):
+            if exc.reason.startswith(("UPSTREAM_HTTP_429", "UPSTREAM_HTTP_401", "UPSTREAM_HTTP_403")) \
+                    or exc.reason == "NO_API_KEY":
                 print(f"STOP: {exc.reason} (rate limit, bad key or blocked request)", file=sys.stderr)
                 results.append(rec)
                 out.write(json.dumps(rec, ensure_ascii=False) + "\n")

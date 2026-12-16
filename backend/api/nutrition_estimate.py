@@ -171,6 +171,15 @@ def check_plausible(per: Dict[str, float]) -> None:
 Transport = Callable[[dict, str], str]
 
 
+def _error_code(exc: urllib.error.HTTPError) -> str:
+    """Short machine code from an OpenAI-style error body (never the message text)."""
+    try:
+        code = json.loads(exc.read(4096).decode("utf-8", "replace"))["error"].get("code") or ""
+    except Exception:
+        return ""
+    return code if re.fullmatch(r"[a-z_]{1,40}", str(code)) else ""
+
+
 def groq_transport(payload: dict, api_key: str, timeout: float = 30.0) -> str:
     """POST to Groq and return the assistant message text."""
     req = urllib.request.Request(
@@ -180,13 +189,21 @@ def groq_transport(payload: dict, api_key: str, timeout: float = 30.0) -> str:
                  "User-Agent": USER_AGENT, "Accept": "application/json"},
         method="POST",
     )
-    try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
-            body = json.load(resp)
-    except urllib.error.HTTPError as exc:
-        raise EstimateRejected(f"UPSTREAM_HTTP_{exc.code}") from None
-    except (urllib.error.URLError, TimeoutError, ValueError):
-        raise EstimateRejected("UPSTREAM_UNAVAILABLE") from None
+    for attempt in (1, 2):
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                body = json.load(resp)
+            break
+        except urllib.error.HTTPError as exc:
+            code = _error_code(exc)
+            # json_object mode: Groq returns 400 json_validate_failed when the
+            # model emits invalid JSON. Sampling differs per call, so retry once.
+            if exc.code == 400 and code == "json_validate_failed" and attempt == 1:
+                continue
+            suffix = f"_{code.upper()}" if code else ""
+            raise EstimateRejected(f"UPSTREAM_HTTP_{exc.code}{suffix}") from None
+        except (urllib.error.URLError, TimeoutError, ValueError):
+            raise EstimateRejected("UPSTREAM_UNAVAILABLE") from None
     try:
         return body["choices"][0]["message"]["content"]
     except (KeyError, IndexError, TypeError):
