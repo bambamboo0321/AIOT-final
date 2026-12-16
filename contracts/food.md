@@ -1,6 +1,6 @@
 # Contract — 食物秤與飲食紀錄（Food）
 
-> Draft v0.2｜2026-12-16｜`pi-an`（H3）與 Claude｜實作：`backend/api/food.py`（未開始）、食物秤 Worker（`hardware/`，未開始）
+> Draft v0.2｜2026-12-16｜`pi-an`（H3）與 Claude｜實作：`backend/api/food.py`（第一階段：吃前、吃後、查詢、取消、逾期）＋`database/migrations/20261217_food_rpc.sql`；食物秤 Worker（PR #17，已合併）
 > 依據（以這些為準，本檔只補介面細節）：
 > - 流程：[`docs/team/h4-decisions.md`「食物秤流程」](../docs/team/h4-decisions.md)（`pi`，2026-12-16，取代 H4 D3）
 > - 畫面與 API 清單：[`docs/plans/web-food-ui.md`](../docs/plans/web-food-ui.md)
@@ -258,6 +258,8 @@ Supabase：food_records、food_catalog、food_ai_estimates、food_container_type
 | 422 | `VALIDATION_ERROR` | 欄位格式錯誤 | — |
 | 503 | `SCALE_OFFLINE` | 讀值超過 `FOOD_READING_MAX_AGE_S` 秒沒更新 | 檢查食物秤 |
 | 503 | `ESTIMATE_UNAVAILABLE` | Groq 無法連線、429 | 稍後再試或手動輸入 |
+| 403 | `INVALID_ORIGIN` | 寫入請求的 `Origin` 不是 Web App（與 H4 相同） | — |
+| 503 | `TEMPORARILY_UNAVAILABLE` | 資料庫或 H4 查詢失敗 | 稍後再試 |
 
 ## 9. 參數
 
@@ -268,7 +270,8 @@ Supabase：food_records、food_catalog、food_ai_estimates、food_container_type
 | `FOOD_READING_MAX_AGE_S` | 2 | 擷取時讀值最舊幾秒 |
 | `FOOD_EMPTY_G` | 5 | 低於這個毛重視為秤上沒有東西 |
 | `FOOD_MAX_EATEN_G` | 5000 | 手動輸入上限（與 `nutrition_estimate.GRAMS_MAX` 相同） |
-| `FOOD_AFTER_DEADLINE_LOCAL` | 04:00 | 第 5 節（待 `pi` 確認；原定案 00:00） |
+| `FOOD_AFTER_DEADLINE_LOCAL` | 04:00 | 第 5 節（`pi` 已同意；設成 00:00 就是原本的午夜） |
+| `FOOD_PENDING_DAYS` | 7 | `GET /today` 列出最近幾天內的 `incomplete`（待補）紀錄 |
 
 ## 10. 驗收案例
 
