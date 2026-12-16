@@ -33,8 +33,10 @@
 | 2 | Sensor Key 錯誤回 403（原 401） | 修改 | ✅ 12/16 `7a85e0a`：五個 sensor 端點缺漏／空值／錯誤皆 403 |
 | 3 | 改用 PostgREST 呼叫 RPC（正式 api 只有 Supabase REST，沒有資料庫密碼） | 上線需要 | 🟡 12/16 只寫進 `contracts/h4-scales.md` 的接法建議，未實作。資料表原則已定（`h4-decisions.md`「H4 介面決定」g），可開始做 |
 | 4 | 附 migration（`database/migrations/`），只 GRANT RPC 需要的，不要 DELETE／TRUNCATE | 上線需要 | 🟡 12/16 權限方案已寫進 `h4-scales.md`，尚無 migration 檔；PR 需附正式欄位對應表 |
-| 5 | 「換成我」API：actor 由伺服器決定（app_users.id），寫進 `contracts/h4-session.md` | 上線需要 | 🟡 12/16 本機已做（Web 取簽章 uid、不回退 did；Discord 經 Receiver），寫在 `contracts/h4-scales.md`。12/16 pi 確認路徑；待改：`owner` 回 app_users.id＋顯示名稱、Origin 改比對設定值（`h4-decisions.md`「H4 介面決定」a、f） |
-| 6 | 「秤現在是誰的」唯讀 RPC：輸入 device_id，回傳 owner app_users.id 與 session 狀態（Web App 即時重量卡片用） | 上線需要 | ⬜ 12/16 誤解為「食物秤白名單」。改為併入查詢 API：加 `device_id`、只讀不鎖列（`h4-decisions.md`「H4 介面決定」b），待通知 |
+| 5 | 「換成我」API：actor 由伺服器決定（app_users.id），寫進 `contracts/h4-session.md` | 上線需要 | ✅ 12/16 `9b5e01b`／`9cae5ba`：owner 回 {id=app_users.id, name}、Origin 比對 `WEBAPP_ORIGIN`（本機 62 項測試通過） |
+| 6 | 「秤現在是誰的」唯讀 RPC：輸入 device_id，回傳 owner app_users.id 與 session 狀態（Web App 即時重量卡片用） | 上線需要 | ✅ 12/16 `fc0aa66`：status 加 `device_id`（水／食物秤），唯讀交易、不鎖列 |
+
+12/16 pi 決定：#5 已合併（`bddd82d`）；#6／#7／#8 請 pi-57 關閉，有用部分依新規則重開；pi-57 已獲 Supabase Developer（遵守 Supabase 五條規則）；搬進 `backend/api` 由 pi-57 開 PR，部署由 pi 負責。`7b95da8`（正式 RPC＋migration＋欄位對應）待完整審查，審過才合併／執行。
 
 不用做：食物秤事件（食物秤只共用綁定，見 `h4-decisions.md`「食物秤流程」）；不要動現行 `/internal/sensor/water-event-for-discord`。
 
