@@ -1,9 +1,16 @@
 [Unit]
-Description=SmartIntake H4 tick (expire midnight suspended events & enqueue 10-min reminders)
-After=network-online.target
+Description=SmartIntake H4 tick + outbox dispatch (expire suspended events, enqueue and send 10-min reminders and switch notices)
+After=network-online.target docker.service
 
 [Service]
 Type=oneshot
 User=pi
-EnvironmentFile=/home/pi/smartintake/secrets/internal.env
-ExecStart=/usr/bin/curl --fail --silent --show-error --max-time 5 -X POST -H "X-SmartIntake-Internal-Key: ${SMARTINTAKE_API_KEY}" http://127.0.0.1:18081/internal/h4/tick
+# Secrets come from files, never from the command line (other local users can read process arguments).
+EnvironmentFile=/home/pi/smartintake/secrets/api.env
+EnvironmentFile=/home/pi/smartintake/secrets/discord.env
+WorkingDirectory=/home/pi/smartintake/discord-receiver
+# One cycle: POST /internal/h4/tick, then send pending outbox DMs and ack only after Discord 2xx.
+ExecStart=/usr/bin/python3 /home/pi/smartintake/discord-receiver/h4_dispatch.py --api-base http://127.0.0.1:18081
+TimeoutStartSec=50
+NoNewPrivileges=true
+PrivateTmp=true
