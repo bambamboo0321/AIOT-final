@@ -18,7 +18,7 @@ Branch：`docs/interactions-food-link`（PR #21）、`db/revoke-public-table-gra
   - 匯入用的是 `pi` 另外建立的 secret key，只放在本機 `backend/api/.env`（git 已忽略）。
 - 2026-12-16 用 Discord 登入 Web App，在「我的」頁填好身高體重並儲存，重新整理後資料都還在。
 - **PR #15 已合併**：`contracts/food.md` v0.2（吃前／吃後流程；吃後記錄截止時間是隔天 04:00）。
-- **PR #17 已合併**：食物秤即時重量推送（`hardware/smartintake_hw/live.py`、`scripts/food_scale_live.py`）。Mac 和 Pi 上 43 個 unittest 通過。換人測試（`experiments/h3_food_live/test_switch_capture.py`）只用本機 API：換人後，前一位使用者拿到 `NOT_SCALE_OWNER`，新使用者要等新版本的穩定讀值（約 3 秒）才擷取得到。常駐服務由 `pi` 在 Pi 上設定。
+- **PR #17 已合併**：食物秤即時重量推送（`hardware/smartintake_hw/live.py`、`scripts/food_scale_live.py`）。Mac 和 Pi 上 43 個 unittest 通過。換人測試（`experiments/h3_food_live/test_switch_capture.py`）只用本機 API：換人後，前一位使用者拿到 `NOT_SCALE_OWNER`，新使用者要等新版本的穩定讀值（約 3 秒）才擷取得到。**已上線**：`pi` 在 Pi 上設好常駐服務 `smartintake-food-live`，手動測試 binding=3、送出 200。
 - **PR #21 已開**：`contracts/interactions.md` 的 Food 一節改成連到 `food.md`。
 - **PR #22 已開**：migration 收回舊 4 張表（`app_users`、`daily_goals`、`devices`、`water_records`）給 `anon` 和 `authenticated` 的權限。**還沒在正式庫執行**。本機 PostgreSQL 16 試過：`service_role` 和欄位權限不變，可以重複執行。
 - **PR #23 已開**：migration 建立 `food_records`、`food_ai_estimates`、`food_container_types`（依 `food.md` 第 7 節）。**還沒在正式庫執行**。RLS 開啟，前端沒有權限；`food_records` 不給 DELETE。本機 PostgreSQL 跑 5 個測試都通過（`database/tests`），會擋下 10 種前後不一致的資料。
@@ -41,11 +41,11 @@ Branch：`docs/interactions-food-link`（PR #21）、`db/revoke-public-table-gra
 
 - **Schema**：`smartintake-dev` 新增 `food_catalog` 資料表與資料（PR #14，已合併）。PR #22、#23 的 migration 還沒執行。
 - **Contract**：`contracts/food.md` v0.2（PR #15，已合併）；`interactions.md` 的修改在 PR #21（未合併）。
-- 沒有改 Nginx、Docker、n8n 或 Pi 服務。Pi 上的 `~/AIOT-final` 目前在 `feat/h3-food-live`（已合併進 main）；食物秤推送只手動跑過，沒有常駐。
+- 沒有改 Nginx、Docker、n8n 或 Pi 服務。Pi 上的 `~/AIOT-final` 目前在 `feat/h3-food-live`（已合併進 main）。食物秤推送的常駐服務 `smartintake-food-live`（`~/smartintake/food-live`）是 `pi` 設定的，不是我。
 
 ## 下一步
 
 1. 寫入用的 RPC 和記錄 API `/app/api/food/*`（含 AI 估算的接法），換人測試改成打真的 API。
-2. 食物秤重新歸零：空秤目前讀到約 −6.5 g，只更新 offset，不動砝碼換算比例。
+2. 食物秤重新歸零：空秤目前讀到約 −6.9 g（`pi` 也量到），只更新 offset，不動砝碼換算比例。常駐服務占用 GPIO 17／27，歸零和 E1 實測要先請 `pi` 暫停 `smartintake-food-live`，做完再請他重啟。
 3. 用校正砝碼和硬幣做 E1 精度實測，原始資料存到 `shared/h3/`，結果更新到本頁，並 push `feat/h3-e1-accuracy`。
 4. 實際量 5 種常用容器的重量，補記功能會用到（記在 `experiments/`）。
