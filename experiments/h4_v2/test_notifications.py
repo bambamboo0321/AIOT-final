@@ -305,3 +305,54 @@ def test_h4_dispatch_runner_end_to_end(pg_db):
     )
     assert res2["delivered"] == []
     assert len(delivered_dms) == 1
+
+
+def test_receiver_app_routes_h4_reminder_buttons_with_ed25519(monkeypatch):
+    import importlib.util
+    import json
+    from fastapi.testclient import TestClient
+    from nacl.signing import SigningKey
+    import h4_switch_ui
+
+    sk = SigningKey.generate()
+    monkeypatch.setenv("DISCORD_PUBLIC_KEY", sk.verify_key.encode().hex())
+    spec = importlib.util.spec_from_file_location(
+        "receiver_app_under_test", ROOT / "integrations" / "discord" / "receiver" / "app.py"
+    )
+    receiver_app = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(receiver_app)
+
+    eid = str(uuid4())
+    called = []
+
+    def fake_post(path, payload):
+        called.append((path, payload))
+        if path.endswith("/cancel"):
+            return {"outcome": "cancelled", "event_id": eid}
+        return {"outcome": "continued", "event_id": eid}
+
+    monkeypatch.setattr(h4_switch_ui, "default_api_post", fake_post)
+    client = TestClient(receiver_app.app)
+
+    for action, expected_text in (("continue", "已確認你還在使用杯子"), ("cancel", "已取消這次飲水量測")):
+        body = json.dumps({
+            "id": f"btn-{action}",
+            "type": 3,
+            "user": {"id": U1_DID},
+            "data": {"custom_id": f"si:h4:{action}:{eid}"},
+        }).encode()
+        ts = "1700000001"
+        sig = sk.sign(ts.encode() + body).signature.hex()
+        resp = client.post(
+            "/discord/interactions",
+            content=body,
+            headers={"X-Signature-Ed25519": sig, "X-Signature-Timestamp": ts},
+        )
+        assert resp.status_code == 200
+        assert resp.json()["type"] == 7
+        assert expected_text in resp.json()["data"]["content"]
+
+    assert [c[0] for c in called] == [
+        f"/internal/discord/h4/events/{eid}/continue",
+        f"/internal/discord/h4/events/{eid}/cancel",
+    ]
