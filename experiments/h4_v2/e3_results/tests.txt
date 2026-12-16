@@ -1,0 +1,26 @@
+H4 v0.2 | Local regression with temporary PostgreSQL and PostgREST
+POSTGREST_BIN=/path/to/postgrest .venv/bin/python -m pytest -q --tb=short experiments/h4_v2
+........................................................................ [ 68%]
+.................................                                        [100%]
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  ./.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+105 passed, 1 warning in 14.77s
+
+E3 CSV verification rerun (included in the 105 above)
+.venv/bin/python -m pytest -v --tb=short experiments/h4_v2/test_e3.py
+============================= test session starts ==============================
+platform darwin -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0 -- ./.venv/bin/python
+cachedir: .pytest_cache
+rootdir: .
+plugins: platformdirs-4.15.1, anyio-4.16.0
+collecting ... collected 3 items
+
+experiments/h4_v2/test_e3.py::test_sequence_and_sessions PASSED          [ 33%]
+experiments/h4_v2/test_e3.py::test_rebuild_ledger_from_inputs PASSED     [ 66%]
+experiments/h4_v2/test_e3.py::test_reconcile_detects_bad_data PASSED     [100%]
+
+============================== 3 passed in 0.07s ===============================
