@@ -1,6 +1,6 @@
 # Web App「飲食」頁畫面規劃（討論稿）
 
-> 2026-12-16｜`pi`＋Claude（Web App 對話）｜v2：依 `pi-an` 12-16 回饋修正（截止 04:00、`request_id`、錯誤碼、`/today` 格式、`manual`），待討論 4 項已定案
+> 2026-12-16｜`pi`＋Claude（Web App 對話）｜v2：依 `pi-an` 12-16 回饋修正（截止 04:00、`request_id`、錯誤碼、`/today` 格式、補記 method），待討論 4 項已定案
 > 依據：[`docs/team/h4-decisions.md`「食物秤流程」](../team/h4-decisions.md)。流程以該決議為準，本檔只規劃畫面與 Web App 需要的 API。
 > 視覺沿用現有 Web App（[`docs/design/`](../design/README.md)）。
 
@@ -62,7 +62,7 @@
 | 選容器種類 | 鐵碗／玻璃碗／瓷碗／紙盒／便當盒… | 吃前 − 參考容器重量（視為吃完） | 估算 |
 | 輸入容器重量 | 數字（g） | 吃前 − 輸入值 | 估算 |
 | 容器很輕，忽略 | — | 吃前重量 | 估算 |
-| 直接輸入吃掉的量（`method: manual`） | 數字（g） | 輸入值 | 手動 |
+| 直接輸入吃掉的量（`method: eaten_g`，結果 `eaten_basis: manual`） | 數字（g，0～`FOOD_MAX_EATEN_G`） | 輸入值 | 手動 |
 
 ### 2.5 今天的紀錄與合計
 
@@ -103,7 +103,7 @@
 | 搜尋食品 | `GET /app/api/food/search?q=` | 回傳每 100 g 數值與來源 |
 | 標記食物 | `PUT /app/api/food/records/{id}/food` | `{food_id}` 或 `{ai_estimate_id}` |
 | AI 估算 | `POST /app/api/food/ai-estimate` | `{name}` → 每 100 g 估算＋`estimate_id`（後端保存，標記時引用，避免前端竄改數值） |
-| 補記 | `POST /app/api/food/records/{id}/complete-manually` | `{request_id, method: container_type|container_weight|ignore_container|manual, value}`（以 `contracts/food.md` 為準） |
+| 補記 | `POST /app/api/food/records/{id}/complete-manually` | `{request_id, method: container_type|container_weight|ignore_container|eaten_g, value}`（以 `contracts/food.md` 4.5 為準；算出負值 → 422 `NEGATIVE_AMOUNT`） |
 | 容器種類 | `GET /app/api/food/container-types` | 名稱＋參考重量（來源要寫） |
 
 Web App 端（`pi`／Claude）負責：畫面、`/app/api/food/*` 的 Session 驗證包裝。資料表、RPC、營養計算、AI 估算的 prompt 由 `pi-an` 負責。
