@@ -157,4 +157,5 @@ def create_live_routers(*, verify_sensor_key, current_user, db_request, h4_statu
             "X-Accel-Buffering": "no",
         })
 
+    internal.latest = store.get  # read-only use by food.py (capture on 記錄); never mutate
     return internal, public
