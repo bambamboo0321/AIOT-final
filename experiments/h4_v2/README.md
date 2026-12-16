@@ -150,3 +150,10 @@ POSTGREST_BIN=/path/to/postgrest .venv/bin/python -m pytest -v --tb=short experi
 未指定執行檔會跳過 HTTP 整合案例，不能當作完整驗收。前一輪 76 項全通過，含 14 項 test_postgrest.py 測試，1 項 Starlette／AnyIO 棄用警告。這組測試用 legacy_fixture.sql 模擬既有資料表與角色，套用待審 migration，使用非超級使用者切至 service_role。PostgREST 只聽 loopback，資料庫只聽私有 Unix socket。本機 gateway 模擬 Supabase 的路徑前綴與 apikey 轉角色，HTTP 測試使用實際 app.db_request，依序驗證四個換人／查詢和五個感測端點。新 RPC 從拿起觀測時間 observed_at 起算十分鐘。
 
 未連正式 Supabase、Pi 或 Discord，未建置 Docker 映像。上線前仍需驗證正式 DDL、既有權限、代理、排程與通知送達。
+
+## 部分唯一索引與兩位小數相容性
+
+[本機回歸輸出](migration-results.txt) 共 102 項通過，未跳過，1 項 Starlette／AnyIO 棄用警告。依上一節指令執行，需先取得上文指定的 Worker 提交。使用合成資料，未連線正式服務。
+
+- 本機替身以 `WHERE sensor_event_id IS NOT NULL` 建立部分唯一索引。驗證 migration 保留索引，允許多筆 NULL，阻擋相同非空事件 ID。另測完整唯一約束。沒有索引、非唯一、複合鍵、其他欄位、只涵蓋 NULL 或只涵蓋 pending 時，預檢都會失敗並回滾。
+- 一般放回與暫停恢復皆使用原始重量計算。9.999 g 不寫入，10 g 寫入。450.006 − 300.004 = 150.002，紀錄保存 450.01、300.00 和 150.00 mL。900.005 − 300.000 入庫後為 600.01 mL。事件與新基準保留原始精度。

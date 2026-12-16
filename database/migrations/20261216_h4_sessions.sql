@@ -18,7 +18,10 @@ BEGIN
         SELECT FROM pg_index i JOIN pg_attribute a ON a.attrelid=i.indrelid
         WHERE i.indrelid='public.water_records'::regclass AND a.attname='sensor_event_id'
           AND i.indisunique AND i.indisvalid AND i.indnkeyatts=1 AND i.indkey[0]=a.attnum
-          AND i.indpred IS NULL
+          -- Every H4 event ID is non-null. Reject predicates covering only a
+          -- subset of non-null IDs, even if the index has the expected name.
+          AND (i.indpred IS NULL OR
+               pg_get_expr(i.indpred, i.indrelid, false) = '(sensor_event_id IS NOT NULL)')
     ) THEN RAISE EXCEPTION 'Verify legacy sensor_event_id uniqueness before enabling H4'; END IF;
 END $$;
 

@@ -14,6 +14,7 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
+from decimal import Decimal
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from unittest.mock import patch
@@ -294,11 +295,22 @@ def test_postgrest_http(http_api, rest, admin):
     assert admin.execute("SELECT count(*) FROM h4.outbox WHERE kind='switch'").fetchone() == (2,)
 
 
-def test_legacy_mismatch_rolls_back():
+@pytest.mark.parametrize("replacement", [
+    "",
+    "CREATE INDEX idx_water_sensor_event_id ON water_records(sensor_event_id)",
+    "CREATE UNIQUE INDEX idx_water_sensor_event_id ON water_records(sensor_event_id, user_id)",
+    "CREATE UNIQUE INDEX idx_water_sensor_event_id ON water_records(device_id)",
+    "CREATE UNIQUE INDEX idx_water_sensor_event_id ON water_records(sensor_event_id) WHERE sensor_event_id IS NULL",
+    """CREATE UNIQUE INDEX idx_water_sensor_event_id ON water_records(sensor_event_id)
+       WHERE sensor_event_id IS NOT NULL AND status='pending'""",
+], ids=["missing", "not-unique", "compound", "wrong-column", "only-null", "only-pending"])
+def test_legacy_mismatch_rolls_back(replacement):
     from .local_pg import private_cluster
     with private_cluster() as path, connect(path, None) as db:
         db.execute(Path(__file__).with_name("legacy_fixture.sql").read_text())
-        db.execute("ALTER TABLE water_records DROP CONSTRAINT water_records_sensor_event_id_key")
+        db.execute("DROP INDEX public.idx_water_sensor_event_id")
+        if replacement:
+            db.execute(replacement)
         with pytest.raises(psycopg.errors.RaiseException, match="sensor_event_id"):
             db.execute(MIGRATION.read_text())
         db.execute("ROLLBACK")
@@ -331,3 +343,57 @@ def test_http_failure_is_sanitized():
         result = c.get(WEB+"status", headers=cookie(1))
         assert result.status_code == 503
         assert result.json() == {"detail": "TEMPORARILY_UNAVAILABLE"}
+
+
+def test_full_unique_constraint_still_supported():
+    from .local_pg import private_cluster
+    with private_cluster() as path, connect(path, None) as db:
+        db.execute(Path(__file__).with_name("legacy_fixture.sql").read_text())
+        db.execute("DROP INDEX public.idx_water_sensor_event_id")
+        db.execute("ALTER TABLE water_records ADD UNIQUE (sensor_event_id)")
+        db.execute(MIGRATION.read_text())
+        assert db.execute("SELECT source_event_id FROM water_records").fetchall() == [(None,)]
+
+
+def test_preserved_partial_index(api, admin):
+    assert admin.execute("""SELECT pg_get_expr(indpred,indrelid) FROM pg_index
+        WHERE indexrelid='public.idx_water_sensor_event_id'::regclass AND indisunique AND indisvalid
+    """).fetchone() == ("(sensor_event_id IS NOT NULL)",)
+    with admin.transaction(force_rollback=True):
+        insert = "INSERT INTO water_records(user_id, amount_ml, sensor_event_id) VALUES (%s, 25, %s)"
+        admin.execute(insert, (owner(1)["id"], None))
+        eid = uuid4()
+        admin.execute(insert, (owner(1)["id"], eid))
+        with pytest.raises(psycopg.errors.UniqueViolation) as error:
+            with admin.transaction():
+                admin.execute(insert, (owner(2)["id"], eid))
+        assert error.value.diag.constraint_name == "idx_water_sensor_event_id"
+
+
+@pytest.mark.parametrize("resume", [False, True], ids=["complete", "resume"])
+@pytest.mark.parametrize("before,after,stored", [
+    ("400.000", "390.001", None),
+    ("400.001", "390.001", ("400.00", "390.00", "10.00")),
+    ("450.006", "300.004", ("450.01", "300.00", "150.00")),
+    ("900.005", "300.000", ("900.01", "300.00", "600.01")),
+], ids=["raw-9.999", "exact-10", "subtract-before-rounding", "round-half-up-over-500"])
+def test_numeric_precision(api, admin, resume, before, after, stored):
+    eid = lift(api, float(before))
+    if resume:
+        switch(api, 2, 1)
+        switch(api, 1, 2)
+        result = write(api, "baseline", request_id=str(uuid4()), expected_version=3,
+                       weight_g=float(after))["resumed"]
+    else:
+        result = write(api, "complete", event_id=eid, weight_after_g=float(after))
+    assert api.execute("SELECT before_g,after_g FROM h4.water_events WHERE id=%s", (eid,)).fetchone() == (
+        Decimal(before), Decimal(after))
+    assert api.execute("SELECT baseline_g FROM h4.binding").fetchone() == (Decimal(after),)
+    rows = admin.execute("""SELECT weight_before_g::text,weight_after_g::text,amount_ml::text
+        FROM water_records WHERE source_event_id=%s""", (eid,)).fetchall()
+    if stored is None:
+        assert not rows
+        assert result == (None if resume else {"outcome": "no_record", "reason": "out_of_range"})
+    else:
+        assert rows == [stored]
+        assert Decimal(str(result["amount_ml"])) == Decimal(stored[2])

@@ -7,16 +7,16 @@
 | Web、Receiver 或 Worker 欄位 | PostgreSQL 欄位與本機型別 | 規則與核對點 |
 | --- | --- | --- |
 | 簽章 Session 的 uid、owner.id | public.app_users.id uuid | Web 取本人，須列於 h4.members。無 uid 不回退至其他身分 |
-| discord_user_id、recipient_discord_id | public.app_users.discord_user_id text | 已驗簽的 Receiver 傳入本人 ID。需唯一、非空的數字字串，確認私訊依事件主人查找 |
+| discord_user_id、recipient_discord_id | public.app_users.discord_user_id text | 已驗簽的 Receiver 傳入本人 ID。欄位允許 NULL，成員須另核對有唯一、非空的數字字串，確認私訊依事件主人查找 |
 | owner.name | public.app_users.display_name text | 成員需有非空名稱，名稱可重複 |
 | device_id 字串 | public.devices.device_name、device_type text → devices.id | 寫入時須恰有一筆 water_scale_01 / water_scale。SQL 沿用 id 的實際型別，本機為 UUID。忽略 current_user_id，未更新 devices |
 | record_id | public.water_records.id uuid | 由既有預設值產生。確認／拒絕仍走既有流程 |
 | 拿起時的主人、實體裝置 | water_records.user_id、device_id uuid | 取 h4.water_events.owner_id 及 devices.id，不能使用放回時的登入者 |
 | event_id | water_records.source_event_id uuid **新增** | 可空、唯一、外鍵指向 h4.water_events.id。舊資料與手動紀錄維持 NULL，不回填 |
-| 同一個 event_id | water_records.sensor_event_id uuid 既有 | 新紀錄同時填入，沿用舊防重索引。migration 預檢要求非部分、有效、單欄唯一索引。若正式庫使用部分索引，先審查條件 |
-| 原始克數 | water_records.weight_before_g、weight_after_g numeric | 取事件開始與有效放回讀值。需核對精度與 CHECK |
-| amount_ml | water_records.amount_ml numeric | 原始差值 ≥ 10 才寫入，無 500 上限。確認既有約束容許大於 500，核對小數位 |
-| 來源、狀態、時間 | water_records.source、status、created_at | 寫入 sensor、pending。created_at 依原預設值，核對其餘必填欄、觸發器和時間語意 |
+| 同一個 event_id | water_records.sensor_event_id uuid 既有 | 新紀錄同時填入，沿用舊防重索引。預檢接受有效且唯一鍵僅為 sensor_event_id 的完整索引，或條件恰為 `sensor_event_id IS NOT NULL` 的部分唯一索引。保留原索引，不依賴名稱 |
+| 原始克數 | water_records.weight_before_g、weight_after_g numeric(10,2) | h4.water_events 保留原始讀值，寫入 water_records 時才各自取至小數兩位 |
+| amount_ml | water_records.amount_ml numeric(10,2) | 以未取整的原始差值 ≥ 10 判定，無 500 上限。RPC 回傳實際入庫值，不能用已取整的兩個重量重算 |
+| 來源、狀態、時間 | water_records.source、status、recorded_at、created_at | 寫入 sensor、pending。兩個時間欄位依原預設值 now()，核對其餘必填欄、觸發器和時間語意 |
 
 ## 新增的私有 h4 schema
 
