@@ -88,7 +88,7 @@ pi 自己進行中（不交代）：E5 報告加食物 AI 估算、刪 Groq food
 
 12/16 食物秤即時推送已上線：Pi `smartintake-food-live`（`~/smartintake/food-live`），手動測試 binding=3、送出 200；空秤 -6.9 g，零點待 pi-an 檢查。
 
-12/16 合併：#21（interactions Food 改連 food.md）、#22（收回舊 4 表 anon／authenticated 權限，待確認 n8n 金鑰後執行）、#23（food 三表，待 pi 執行）；pi-57 #20 Discord `/switch-user`、`/scale-status` 已合併，待部署與註冊。
+12/16 合併：#21（interactions Food 改連 food.md）、#22（收回舊 4 表 anon／authenticated 權限；n8n P1-6／P1-7 皆走 FastAPI＋Internal API，12/16 pi 已執行，Discord `/water today` 與 Agent 查詢正常）、#23（food 三表，待 pi 執行）；pi-57 #20 Discord `/switch-user`、`/scale-status` 已合併，待部署與註冊。
 
 PR #2（H3）已看過：GPIO guard 擋 5/6、測試完整 👍。
 12/16 已合併 PR #2 進 main（`4bf6e33`）；合併前在 `cbbc64a`＋最新 main 本機實跑 31 個 unittest 通過。
