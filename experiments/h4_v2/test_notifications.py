@@ -164,3 +164,89 @@ def test_reminder_buttons_continue_cancel_idempotency_and_authorization(pg_db):
     )
     assert r_exp["type"] == 7
     assert "已失效" in r_exp["data"]["content"]
+
+
+def test_http_notify_routes_auth_tick_outbox_and_button_actions(pg_db):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    sys.path.insert(0, str(ROOT / "backend" / "api"))
+    from h4_notify import notify_routes
+
+    conn, _u1, _u2 = pg_db
+    eid = _setup_collecting_event(conn, minutes_ago=12)
+    secret = "test-internal-receiver-key"
+
+    def call_rpc(fn_name: str, payload: dict):
+        if fn_name == "h4_tick":
+            return conn.execute("SELECT public.h4_tick()").fetchone()[0]
+        if fn_name == "h4_outbox_pending":
+            return conn.execute("SELECT public.h4_outbox_pending(%s)", (payload["p_limit"],)).fetchone()[0]
+        if fn_name == "h4_outbox_ack":
+            return conn.execute("SELECT public.h4_outbox_ack(%s)", (payload["p_notice_key"],)).fetchone()[0]
+        if fn_name == "h4_event_action":
+            return conn.execute(
+                "SELECT public.h4_event_action(%s, %s, %s, %s)",
+                (payload["p_did"], UUID(payload["p_request_id"]), UUID(payload["p_event_id"]), payload["p_action"]),
+            ).fetchone()[0]
+        raise AssertionError(f"Unexpected RPC {fn_name}")
+
+    app = FastAPI()
+    app.include_router(notify_routes(call_rpc, receiver_key=secret))
+    client = TestClient(app)
+    hdrs = {"X-SmartIntake-Internal-Key": secret}
+
+    # Missing / wrong key -> 401
+    assert client.post("/internal/h4/tick").status_code == 401
+    assert client.post("/internal/h4/tick", headers={"X-SmartIntake-Internal-Key": "wrong"}).status_code == 401
+
+    # Tick -> enqueues remind
+    r_tick = client.post("/internal/h4/tick", headers=hdrs)
+    assert r_tick.status_code == 200 and r_tick.json()["outcome"] == "checked"
+
+    # Outbox pending & ack
+    r_pend = client.post("/internal/h4/outbox/pending", json={"limit": 10}, headers=hdrs)
+    assert r_pend.status_code == 200
+    items = r_pend.json()["items"]
+    assert len(items) == 1 and items[0]["notice_key"] == f"remind:{eid}"
+
+    r_ack = client.post("/internal/h4/outbox/ack", json={"notice_key": f"remind:{eid}"}, headers=hdrs)
+    assert r_ack.status_code == 200 and r_ack.json()["outcome"] == "acked"
+    assert client.post("/internal/h4/outbox/ack", json={"notice_key": "missing"}, headers=hdrs).status_code == 404
+
+    # Non-owner forbidden -> 403
+    r_forb = client.post(
+        f"/internal/discord/h4/events/{eid}/cancel",
+        json={"discord_user_id": U2_DID, "request_id": str(uuid4())},
+        headers=hdrs,
+    )
+    assert r_forb.status_code == 403
+
+    # Owner continue (idempotent) -> 200
+    req_id = str(uuid4())
+    r_cont1 = client.post(
+        f"/internal/discord/h4/events/{eid}/continue",
+        json={"discord_user_id": U1_DID, "request_id": req_id},
+        headers=hdrs,
+    )
+    r_cont2 = client.post(
+        f"/internal/discord/h4/events/{eid}/continue",
+        json={"discord_user_id": U1_DID, "request_id": req_id},
+        headers=hdrs,
+    )
+    assert r_cont1.status_code == 200 and r_cont2.status_code == 200
+    assert r_cont1.json() == r_cont2.json() == {"outcome": "continued", "event_id": str(eid)}
+
+    # Owner cancel -> 200, subsequent continue with new request_id -> 409 EXPIRED
+    r_can = client.post(
+        f"/internal/discord/h4/events/{eid}/cancel",
+        json={"discord_user_id": U1_DID, "request_id": str(uuid4())},
+        headers=hdrs,
+    )
+    assert r_can.status_code == 200 and r_can.json()["outcome"] == "cancelled"
+    r_exp = client.post(
+        f"/internal/discord/h4/events/{eid}/continue",
+        json={"discord_user_id": U1_DID, "request_id": str(uuid4())},
+        headers=hdrs,
+    )
+    assert r_exp.status_code == 409 and r_exp.json()["detail"] == "EXPIRED"
