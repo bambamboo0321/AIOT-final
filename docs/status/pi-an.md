@@ -1,8 +1,8 @@
 # pi-an 狀態
 
-更新：2026-12-16 22:48
+更新：2026-12-16 23:02
 任務：H3 第二台食物秤（硬體 B）與食物紀錄
-Branch：`feat/h3-food-api`（PR #25）、`feat/h3-food-api-2`（PR #27，疊在 #25 上），都在等 review；`feat/h3-e1-accuracy` 只在本機，還沒 push
+Branch：目前沒有開著的 PR；`feat/h3-e1-accuracy` 只在本機，還沒 push
 
 ## 完成
 
@@ -22,33 +22,32 @@ Branch：`feat/h3-food-api`（PR #25）、`feat/h3-food-api-2`（PR #27，疊在
 - **PR #21 已合併**：`contracts/interactions.md` 的 Food 一節改成連到 `food.md`。
 - **PR #22 已合併**：migration 收回舊 4 張表（`app_users`、`daily_goals`、`devices`、`water_records`）給 `anon` 和 `authenticated` 的權限。**還沒在正式庫執行**。本機 PostgreSQL 16 試過：`service_role` 和欄位權限不變，可以重複執行。
 - **PR #23 已合併**：migration 建立 `food_records`、`food_ai_estimates`、`food_container_types`（依 `food.md` 第 7 節）。**還沒在正式庫執行**。RLS 開啟，前端沒有權限；`food_records` 不給 DELETE。本機 PostgreSQL 跑 5 個測試都通過（`database/tests`），會擋下 10 種前後不一致的資料。
-- **PR #25 已開**：記錄 API 第一階段（`backend/api/food.py`、`database/migrations/20261217_food_rpc.sql`）：吃前、吃後、查詢、今日、取消，吃後記錄截止後（隔天 04:00）自動變成待補。重量由後端取食物秤最新讀值，前端只送 `request_id`；同一個 `request_id` 重送回原結果。對 `pi` 的 `live.py`、`app.py` 各加一行（`FOOD_ENABLED=true` 才掛載）。25 個測試用臨時 PostgreSQL 通過。**RPC 還沒在正式庫執行**。
-- **PR #27 已開**：記錄 API 第二階段：搜尋、標記食物（資料庫／AI 估算／手動）、`POST /ai-estimate`（存進 `food_ai_estimates`，同名不再呼叫）、容器種類、四種補記（`database/migrations/20261218_food_tagging.sql`）。`test_food_api.py` 共 40 個測試通過。**migration 還沒執行；沒驗證真的 PostgREST 和真的 Groq**。
+- **PR #25 已合併**（經 #28 進 main，`pi` 審過）：記錄 API 第一階段（`backend/api/food.py`、`database/migrations/20261217_food_rpc.sql`）：吃前、吃後、查詢、今日、取消，吃後記錄截止後（隔天 04:00）自動變成待補。重量由後端取食物秤最新讀值，前端只送 `request_id`；同一個 `request_id` 重送回原結果。對 `pi` 的 `live.py`、`app.py` 各加一行（`FOOD_ENABLED=true` 才掛載）。25 個測試用臨時 PostgreSQL 通過。**`food_rpc` 還沒在正式庫執行**（`pi` 負責）。
+- **PR #27 已合併**（`pi` 審過）：記錄 API 第二階段：搜尋、標記食物（資料庫／AI 估算／手動）、`POST /ai-estimate`（存進 `food_ai_estimates`，同名不再呼叫）、容器種類、四種補記（`database/migrations/20261218_food_tagging.sql`）。`test_food_api.py` 共 40 個測試通過。**`food_tagging` 還沒在正式庫執行**（`pi` 負責）；沒驗證真的 PostgREST 和真的 Groq。
 
 ## 進行中
 
-- **PR #25、#27 等 review**（#21、#22、#23 已合併）。
+- **等 `pi` 在正式庫執行 `food_rpc`、`food_tagging`、建立 `food_scale_01`，並以 `FOOD_ENABLED=true` 部署**；之後我做端對端測試並回報（真的 PostgREST、Groq、食物秤）。
 - **E1 食物秤精度測試**：腳本已完成（`feat/h3-e1-accuracy`，本機 commit，38 個 unittest 通過）。依 `pi` 指示，參考物改用校正砝碼和硬幣，校正不用再確認。**還沒實測**，要到 Pi 旁邊做。
 
 ## 卡住／需要誰幫忙
 
 - **`pi`**
-  - PR #22（已合併、未執行）：由誰執行？要不要一起用 `ALTER DEFAULT PRIVILEGES` 改掉新表的預設權限？要不要收回 `service_role` 多出來的權限？
-  - PR #23（已合併、未執行）：正式庫的 `devices` 請建立 `food_scale_01` 這一列（`device_type = 'food_scale'`）；在那之前，`food_records.device_id` 先允許空值。migration 由誰執行？
-  - PR #25、#27：`food_rpc.sql`、`food_tagging.sql` 由誰執行（順序在 #23 之後）；`live.py`、`app.py` 各一行的修改請看一下；`GROQ_API_KEY` 請放進 Pi 的 secrets 與 API 容器環境；`/ai-estimate` 要不要加每人頻率限制；排程要不要定期呼叫 `food_expire`。
-  - 飲食頁畫面規劃（`docs/plans/web-food-ui.md`）：回覆整理好後會貼給你，補記第四種 method 是 `eaten_g`，截止時間是 04:00 不是午夜。
+  - #22、#23 已在正式庫套用（`pi` 查證）。請建立 `devices` 的 `food_scale_01` 列（`device_type = 'food_scale'`）；在那之前，`food_records.device_id` 是空值。
+  - `food_rpc.sql`、`food_tagging.sql` 的執行與部署；`GROQ_API_KEY` 請放進 Pi 的 secrets 與 API 容器環境；`/ai-estimate` 要不要加每人頻率限制（#27 沒有）；排程要不要定期呼叫 `food_expire`。
+  - 飲食頁規劃 v2（`docs/plans/web-food-ui.md`）第 65、106 行的補記 method 寫成 `manual`，正確是 `eaten_g`（`contracts/food.md` 4.5；`manual` 只是存進資料庫的 `eaten_basis`）。照 v2 送 `manual` 會回 422。
   - 正式推送用的 Sensor Key 和常駐服務歸 `pi` 管。
   - `https://smartintake.bambamboo.xyz/` 會 302 轉到 `http://…:8080/app/`（沒有 HTTPS，8080 也對外開放）；直接用 HTTPS 開 `/app/` 是正常的。
 
 ## 改了共用的東西（schema、contract、Nginx、Docker、n8n、Pi 服務）
 
-- **Schema**：`smartintake-dev` 新增 `food_catalog` 資料表與資料（PR #14，已合併）。PR #22、#23、#25、#27 的 migration 都還沒執行。
+- **Schema**：`smartintake-dev` 新增 `food_catalog` 資料表與資料（PR #14，已合併）。#22、#23 已套用；#25（`food_rpc`）、#27（`food_tagging`）的 migration 還沒執行。
 - **Contract**：`contracts/food.md` v0.2（PR #15，已合併）；`interactions.md` 的修改在 PR #21（已合併）；PR #27 微調 `food.md`（`container_weight` 允許等於吃前重量、`FOOD_NOT_FOUND` 也用在容器種類、`ESTIMATE_REJECTED` 格式）。
 - 沒有改 Nginx、Docker、n8n 或 Pi 服務。Pi 上的 `~/AIOT-final` 目前在 `feat/h3-food-live`（已合併進 main）。食物秤推送的常駐服務 `smartintake-food-live`（`~/smartintake/food-live`）是 `pi` 設定的，不是我。
 
 ## 下一步
 
-1. 等 #25、#27 review；migration 執行後，用真的 PostgREST 和 Groq 驗證，換人測試改成打真的 API。
+1. 等 `pi` 執行 migration 並部署；之後用真的 PostgREST 和 Groq 驗證，換人測試改成打真的 API。
 2. 食物秤重新歸零：空秤目前讀到約 −6.9 g（`pi` 也量到），只更新 offset，不動砝碼換算比例。常駐服務占用 GPIO 17／27，歸零和 E1 實測要先請 `pi` 暫停 `smartintake-food-live`，做完再請他重啟。
 3. 用校正砝碼和硬幣做 E1 精度實測，原始資料存到 `shared/h3/`，結果更新到本頁，並 push `feat/h3-e1-accuracy`。
 4. 實際量 5 種常用容器的重量，補記功能會用到（記在 `experiments/`）。
