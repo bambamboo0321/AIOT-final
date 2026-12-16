@@ -51,3 +51,10 @@ Cloudflare 的 `smartintake` hostname 可在後台刪除。
 | Discord `/water` 今日目標 2,250（新目標規則）、30 天統計不變 | ✅ |
 | Discord 問 AI 使用個人目標 2,250 ml | ✅ |
 | https://smartintake.bambamboo.xyz 登入 | ✅ |
+
+## 2026-12-16 14:20 即時重量＋Nginx 轉址修正（TS=20261216_142009）
+
+- api 重建：新增 `live.py`（`/internal/scales/live`、`/app/api/scales`、SSE）；前端加「秤的即時狀態」卡片。
+- Nginx 8080：加 `absolute_redirect off;`（原本 `/` 會轉到 `http://…:8080/app/`）。
+- 驗證：`/health` 200、`/app/api/scales` 401、`/internal/scales/live` 無 Key 403、`https://smartintake.bambamboo.xyz/` → `location: /app/` ✅
+- 回滾：`backups/api-pre-live-20261216_142009.tar.gz`（含 api、web-dist）、image `api-smartintake-api:pre-live-20261216_142009`、`default.conf.pre-live-20261216_142009`。
