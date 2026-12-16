@@ -54,6 +54,20 @@ async def discord_interactions(request: Request, background_tasks: BackgroundTas
             from water_ui import handle_water_command
             return await handle_water_command(interaction, background_tasks)
 
+        # H4 shared scale switch & status commands
+        if command_name in ("switch-user", "scale-status"):
+            import asyncio
+            from h4_switch_ui import handle_scale_status, handle_switch_user
+
+            handler = handle_switch_user if command_name == "switch-user" else handle_scale_status
+            try:
+                return await asyncio.wait_for(asyncio.to_thread(handler, interaction), timeout=2.8)
+            except Exception:
+                return {
+                    "type": 4,
+                    "data": {"content": "雙秤服務暫時無法使用，請稍後再試。", "flags": 64},
+                }
+
         if command_name == "ping":
             import asyncio
             import urllib.request
