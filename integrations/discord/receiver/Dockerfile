@@ -12,6 +12,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY --chown=10001:10001 app.py .
 COPY --chown=10001:10001 water_ui.py .
 COPY discord_ai.py .
+COPY --chown=10001:10001 h4_switch_ui.py .
 
 RUN useradd --create-home --uid 10001 appuser
 
