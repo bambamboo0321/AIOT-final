@@ -177,7 +177,7 @@ def report(out, rows, audit, seed):
     write(out/"summary.csv", [metrics])
     print(metrics)
     fig, axs = plt.subplots(2,2,figsize=(12,8),layout="constrained")
-    fig.suptitle(f"SmartIntake   /   E3     三人雙秤模擬  ·  {n:,} 次操作",fontsize=20)
+    fig.suptitle(f"E3 模擬（in-memory mock） · v0.1  ·  {n:,} 次操作",fontsize=20)
     def bars(ax,title,names,values):
         ax.set_title(title,loc="left",pad=12)
         rect=ax.barh(names,values,color="#14796c")
