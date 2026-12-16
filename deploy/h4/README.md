@@ -1,0 +1,61 @@
+# H4（兩台秤換人）正式上線計畫
+
+> 2026-12-16｜負責：Web App／部署對話（`pi` 操作）｜協調：水秤 Worker 對話、組員追蹤對話
+> 狀態：**規劃中**。前提是 PR #11（pi-57 `feat/h4-water-resume`）合併進 main。
+> 依據：[`docs/team/h4-decisions.md`](../../docs/team/h4-decisions.md)、`contracts/h4-scales.md`、`database/h4-fields.md`（PR #11）、`hardware/water_worker/README.md`（`feat/h4-water-worker`）。
+
+## 0. 誰負責哪一段
+
+| 段落 | 負責對話 | 內容 |
+|---|---|---|
+| 資料庫 migration、成員、api 重建、Web App「換成我」 | **Web App／部署** | 本檔 B1–B5 |
+| 水秤 Worker 上機、停用舊流程 | **水秤 Worker** | 本檔 B6 |
+| PR 審查、通知派送（Discord Receiver）、`h4_tick` 排程方案 | 組員追蹤（pi-57 實作） | 不在本檔 |
+
+**原則**：每一步先備份或準備回滾、貼回結果確認後才進下一步。**新舊流程不可同時寫入**（舊：`hx711_auto.py` → `/internal/sensor/water-event-for-discord`；新：Worker → 五個 `/internal/sensor/*` H4 端點）。
+
+## 1. 步驟
+
+| 步驟 | 內容 | 影響 | 回滾 |
+|---|---|---|---|
+| **B1** 預檢 | Supabase 唯讀查詢，照 `database/h4-fields.md` 核對表（欄位型別、`sensor_event_id` 部分唯一索引、`water_scale_01`、成員的 `discord_user_id`） | 無 | — |
+| **B2** migration | SQL Editor 執行 `database/migrations/20261216_h4_sessions.sql`（單一交易，失敗整筆回滾）。只新增 `h4` schema、`public.h4_*` RPC、`water_records.source_event_id` 欄位；不動舊資料 | 資料庫（新增欄位會短暫鎖 `water_records`） | 事先準備：`DROP` 新 RPC、`DROP SCHEMA h4 CASCADE`、`ALTER TABLE water_records DROP COLUMN source_event_id` |
+| **B3** 成員 | `INSERT INTO h4.members` ：pi、pi-an、pi-57（＋需要時 T1–T5） | 資料庫 | `DELETE` 該列（綁定中的人先換下） |
+| **B4** api 重建 | 接上 H4 路由（`h4_rpc.create_router`，四個使用者入口＋五個 sensor 端點）、設定 `WEBAPP_ORIGIN=https://smartintake.bambamboo.xyz`；同時部署 Web App「換成我」卡片 | api 中斷約 30 秒 | 既有 image tag／備份（`deploy/web-app/README.md` 流程） |
+| **B5** 驗證 | Web App 查狀態、「換成我」、版本衝突；Discord `/water`、N2、N3 回歸；`/internal/sensor/*` 無 Key 403 | — | — |
+| **B6** Worker 切換 | 見第 2 節 | 水秤記錄流程 | 停新 Worker、啟回舊服務 |
+
+B1–B5 完成時，**舊流程照常運作**（新端點存在但沒人呼叫）。真正切換只發生在 B6。
+
+## 2. B6：水秤 Worker 切換（給水秤 Worker 對話）
+
+### 切換前要準備好
+
+| 項目 | 說明 |
+|---|---|
+| 讀值來源 | `runner.py --reader 模組:函式` 接現行 HX711 讀值（`hx711_raw`／`read_stable_weight`），**不重寫讀值程式**；被濾掉的異常樣本不得送出 |
+| 設定 | API base `http://127.0.0.1:18081`、`X-SmartIntake-Sensor-Key`（Pi `secrets/sensor.env`）、`device_id=water_scale_01`、outbox 目錄（700／600） |
+| Discord 私訊 | 確認私訊用 Bot Token（Pi secrets），按鈕沿用 `si:confirm:{record_id}`／`si:reject:{record_id}` |
+| 即時重量 | 依 `contracts/scale-live.md` 第 4 節推送 `POST /internal/scales/live`（`kind: "water"`、`state` 用 FSM 狀態、失敗就丟，timeout ≤ 1 秒） |
+| systemd | 新 unit（例如 `smartintake-water-worker.service`，User=pi、Restart=on-failure）；**先建立、不 enable** |
+| 演練 | 用 `--replay` 對正式 api（B4 之後）跑一次，或至少確認 `GET /internal/sensor/devices/water_scale_01/binding` 回 200 |
+
+### 切換順序
+
+1. 確認沒有人正在拿杯子、沒有 pending 的舊事件需要處理。
+2. `systemctl stop smartintake-hx711.service`（並 `disable`，避免重開機後雙寫）；必要時一起停 `smartintake-outbox-retry.timer`。
+3. 在 Web App 或 Discord「換成我」→ 放杯取得基準。
+4. `systemctl start smartintake-water-worker.service`，看 log；Web App 即時重量卡片應出現。
+5. 測：正常喝水 → Discord 私訊 → 確認 → Web App 今日飲水增加；換人 → 暫停 → 換回 → 恢復。
+6. 穩定後才 `enable` 新服務；舊 `/internal/sensor/water-event-for-discord` 保留不刪，由 `pi` 另行決定停用時間。
+
+### 回滾
+
+`stop` 新 Worker → `start`／`enable` 舊 `smartintake-hx711.service`。H4 資料表保留供對帳，不刪除。
+
+## 3. 尚未有人負責（上線前要指派）
+
+- 換人通知與 10 分鐘提醒的**派送**（outbox → Discord Receiver），以及提醒按鈕。
+- `h4_tick` **排程**（跨日標記 incomplete、提醒入列）。
+
+未完成時 B6 仍可上線，但被換下的人收不到通知、跨日暫停事件要靠下次 `h4_status` 查詢才會被忽略。
