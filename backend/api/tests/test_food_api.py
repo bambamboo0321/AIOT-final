@@ -10,6 +10,7 @@ Covers food.md section 10: F-01 to F-10 (scale part) and F-13.
 """
 from __future__ import annotations
 
+import json
 import sys
 import time
 from datetime import datetime, timedelta, timezone
@@ -26,6 +27,7 @@ from psycopg import sql
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT))
 from backend.api.food import create_food_router, load_params, totals  # noqa: E402
+from backend.api.nutrition_estimate import EstimateRejected  # noqa: E402
 from experiments.h4_v2.local_pg import private_cluster  # noqa: E402
 
 MIGRATIONS = ROOT / "database" / "migrations"
@@ -52,12 +54,28 @@ class FakeRest:
             args = sql.SQL(", ").join(
                 sql.SQL("{} => %s::text::{}").format(sql.Identifier(k), sql.SQL(types[k]))
                 for k in payload)
-            values = [None if v is None else str(v) for v in payload.values()]
+            values = [None if v is None else json.dumps(v) if isinstance(v, (dict, list)) else str(v)
+                      for v in payload.values()]
             query = sql.SQL("SELECT public.{}({})").format(sql.Identifier(name), args)
             return self.conn.execute(query, values).fetchone()[0]
         if method == "GET" and table == "food_records":
             return self.select(params)
+        if method == "GET" and table == "food_ai_estimates":
+            key = params["cache_key"].split(".", 1)[1]
+            return self.rows("SELECT to_jsonb(t) FROM public.food_ai_estimates t WHERE cache_key = %s", [key])
+        if method == "GET" and table == "food_container_types":
+            assert params["order"] == "name.asc"
+            return self.rows("SELECT to_jsonb(t) FROM public.food_container_types t ORDER BY name")
+        if method == "GET" and table == "food_catalog":
+            # (name_zh.ilike."*X*",common_names.ilike."*X*")
+            term = params["or"].split('ilike."*', 1)[1].split('*"', 1)[0]
+            assert params["order"] == "name_zh.asc" and params["limit"] == "100"
+            return self.rows("SELECT to_jsonb(c) FROM public.food_catalog c WHERE name_zh ILIKE %s "
+                             "OR common_names ILIKE %s ORDER BY name_zh LIMIT 100", [f"%{term}%"] * 2)
         raise AssertionError(f"unexpected call {method} {table} {params}")
+
+    def rows(self, query, values=()):
+        return [row[0] for row in self.conn.execute(query, values).fetchall()]
 
     def select(self, params):
         params = dict(params)
@@ -97,7 +115,8 @@ def pg():
             admin.execute("ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT TRUNCATE, REFERENCES, "
                           "TRIGGER ON TABLES TO anon, authenticated, service_role")
             for name in ("20261216_h4_sessions", "20261216_h4_food_binding_read",
-                         "20261216_food_catalog", "20261217_food_records", "20261217_food_rpc"):
+                         "20261216_food_catalog", "20261217_food_records", "20261217_food_rpc",
+                         "20261218_food_tagging"):
                 admin.execute((MIGRATIONS / f"{name}.sql").read_text())
             admin.execute("INSERT INTO h4.members VALUES (%s), (%s), (%s)", (U[1], U[2], U[3]))
             admin.execute("INSERT INTO public.devices(device_name, device_type) "
@@ -109,10 +128,15 @@ def pg():
 
 
 class Env:
-    def __init__(self, admin, api):
+    def __init__(self, admin, api, groq=True):
         self.admin, self.api = admin, api
         self.rest = FakeRest(api)
         self.live = {}
+        self.groq_calls = []
+        self.groq_answer = {"recognized": True, "confidence": "medium",
+                            "per_100g": {"energy_kcal": 150, "protein_g": 10, "fat_g": 5,
+                                         "carbohydrate_g": 20}}
+        self.groq_error = None
         app = FastAPI()
 
         def current_user(request: Request):
@@ -123,8 +147,15 @@ class Env:
 
         app.include_router(create_food_router(
             db_request=self.rest, current_user=current_user, latest_reading=self.live.get,
-            webapp_origin=ORIGIN, tz=TZ, params=load_params({})))
+            webapp_origin=ORIGIN, tz=TZ, params=load_params({}),
+            estimate_transport=self.groq if groq else None))
         self.client = TestClient(app)
+
+    def groq(self, payload, api_key):
+        self.groq_calls.append(payload)
+        if self.groq_error:
+            raise EstimateRejected(self.groq_error)
+        return json.dumps(self.groq_answer)
 
     def version(self):
         return self.admin.execute("SELECT version FROM h4.binding").fetchone()[0]
@@ -497,7 +528,8 @@ def test_function_privileges(pg):
     acl = dict(admin.execute("""SELECT proname, coalesce(proacl::text, '') FROM pg_proc
         WHERE pronamespace = 'public'::regnamespace AND proname LIKE 'food\\_%'""").fetchall())
     assert acl["food_records_derive"] == "{h4=X/h4}"
-    for name in ("food_local_day", "food_expire", "food_before", "food_after", "food_cancel"):
+    for name in ("food_local_day", "food_expire", "food_before", "food_after", "food_cancel",
+                 "food_tag", "food_untag", "food_complete_manually", "food_ai_estimate_save"):
         assert acl[name] == "{h4=X/h4,service_role=X/h4}", (name, acl[name])
     for role in ("anon", "authenticated"):
         api.execute(sql.SQL("SET ROLE {}").format(sql.Identifier(role)))
@@ -514,3 +546,341 @@ def test_params_from_env():
     for bad in ({"FOOD_AFTER_DEADLINE_LOCAL": "25:00"}, {"FOOD_EMPTY_G": "0"}):
         with pytest.raises(ValueError):
             load_params(bad)
+
+
+# ================================================================== stage 2
+
+@pytest.fixture(scope="module")
+def seeded(pg):
+    admin, _ = pg
+    admin.execute("""INSERT INTO public.food_catalog (source, source_code, source_version, name_zh,
+        common_names, category, kcal_per_100g, kcal_adjusted_per_100g, protein_g_per_100g,
+        fat_g_per_100g, carb_g_per_100g, reference_serving_g) VALUES
+        ('t', 'T1', 'v', '測白飯', '測米飯,測飯', '穀物類', 183, 180, 3, 0.5, 40, 200),
+        ('t', 'T2', 'v', '測白飯糰', NULL, '穀物類', 200, NULL, 4, 2, 40, NULL),
+        ('t', 'T3', 'v', '測雞腿肉', NULL, '肉類', 150, 150, 20, 8, 0, NULL)
+        ON CONFLICT DO NOTHING""")
+    admin.execute("""INSERT INTO public.food_container_types (name, ref_weight_g, source) VALUES
+        ('測瓷碗', 150, '測試'), ('測鐵碗', 90.5, '測試'), ('測超重容器', 4000, '測試')
+        ON CONFLICT DO NOTHING""")
+    ids = dict(admin.execute("SELECT name_zh, id FROM public.food_catalog WHERE source = 't'").fetchall())
+    ctypes = dict(admin.execute("SELECT name, id FROM public.food_container_types").fetchall())
+    return {"food": {k: str(v) for k, v in ids.items()}, "ctype": {k: str(v) for k, v in ctypes.items()}}
+
+
+def new_record(env, weight=500.0, n=1):
+    env.switch(n)
+    env.reading(weight)
+    r = env.before(n)
+    assert r.status_code == 201, r.text
+    return r.json()
+
+
+def put_food(env, rec, body, n=1):
+    return env.call(n, "PUT", f"/records/{rec['id']}/food", body)
+
+
+def estimate(env, name=None, state="na"):
+    name = name or f"測{uuid4().hex[:8]}"
+    r = env.call(1, "POST", "/ai-estimate", {"name": name, "state": state})
+    return name, r
+
+
+# ------------------------------------------------------------------ search, container types
+
+def test_search_orders_exact_prefix_then_rest(env, seeded):
+    r = env.call(1, "GET", "/search?q=測白飯")
+    assert r.status_code == 200
+    names = [x["name"] for x in r.json()]
+    assert names == ["測白飯", "測白飯糰"]
+    first = r.json()[0]
+    assert first["food_id"] == seeded["food"]["測白飯"] and first["source"] == "衛福部食品營養成分資料庫"
+    assert first["per_100g"] == {"kcal": 180.0, "kcal_raw": 183.0, "protein_g": 3.0,
+                                 "fat_g": 0.5, "carb_g": 40.0}
+    # no adjusted kcal -> the raw value is shown
+    assert r.json()[1]["per_100g"]["kcal"] == 200.0
+    # matches common_names too
+    assert [x["name"] for x in env.call(1, "GET", "/search?q=測米飯").json()] == ["測白飯"]
+    assert len(env.call(1, "GET", "/search?q=測白飯&limit=1").json()) == 1
+
+
+def test_search_validation_and_login(env, seeded):
+    for query in ("q=", "q=%20%20", "q=" + "字" * 51, "q=%25", "q=_", "q=測&limit=0",
+                  "q=測&limit=51", "q=測&limit=abc", "q=測&limit=-1"):
+        assert code(env.call(1, "GET", f"/search?{query}")) == (422, "VALIDATION_ERROR"), query
+    assert env.call(None, "GET", "/search?q=測").status_code == 401
+    assert env.call(1, "GET", "/search?q=" + "字" * 50).status_code == 200
+
+
+def test_container_types(env, seeded):
+    r = env.call(1, "GET", "/container-types")
+    assert r.status_code == 200
+    by_name = {x["name"]: x for x in r.json()}
+    assert by_name["測鐵碗"]["ref_weight_g"] == 90.5 and by_name["測鐵碗"]["source"] == "測試"
+    assert by_name["測瓷碗"]["id"] == seeded["ctype"]["測瓷碗"]
+    assert env.call(None, "GET", "/container-types").status_code == 401
+
+
+# ------------------------------------------------------------------ tagging
+
+def test_tag_from_catalog_then_nutrients_follow_eaten(env, seeded):
+    rec = new_record(env, 500.0)
+    r = put_food(env, rec, {"food_id": seeded["food"]["測白飯"]})
+    assert r.status_code == 200, r.text
+    assert r.json()["food"] == {"name": "測白飯", "nutrition_source": "database"}
+    assert r.json()["nutrients"] is None                       # nothing eaten yet
+    env.reading(114.6)
+    done = env.after(1, rec["id"]).json()
+    assert done["eaten_g"] == 385.4
+    assert done["nutrients"] == {"kcal": 693.7, "kcal_raw": 705.3, "protein_g": 11.6,
+                                 "fat_g": 1.9, "carb_g": 154.2}
+    # the record keeps its own copy: changing the catalog later does not move it
+    env.admin.execute("UPDATE public.food_catalog SET kcal_adjusted_per_100g = 999 WHERE name_zh = '測白飯'")
+    try:
+        assert env.call(1, "GET", f"/records/{rec['id']}").json()["nutrients"]["kcal"] == 693.7
+    finally:
+        env.admin.execute("UPDATE public.food_catalog SET kcal_adjusted_per_100g = 180 WHERE name_zh = '測白飯'")
+    # re-tag after completion recalculates
+    r = put_food(env, rec, {"food_id": seeded["food"]["測雞腿肉"]})
+    assert (r.json()["food"]["name"], r.json()["nutrients"]["kcal"]) == ("測雞腿肉", 578.1)
+    # untag clears the nutrients; repeating is harmless
+    for _ in range(2):
+        r = env.call(1, "DELETE", f"/records/{rec['id']}/food")
+        assert r.status_code == 200 and r.json()["food"] is None and r.json()["nutrients"] is None
+    assert r.json()["status"] == "complete" and r.json()["eaten_g"] == 385.4
+
+
+def test_tag_errors(env, seeded):
+    rec = new_record(env)
+    food = seeded["food"]["測白飯"]
+    assert code(put_food(env, rec, {"food_id": str(uuid4())})) == (422, "FOOD_NOT_FOUND")
+    assert code(put_food(env, rec, {"ai_estimate_id": "no:such:key"})) == (422, "FOOD_NOT_FOUND")
+    for body in ({}, {"food_id": food, "name": "x"}, {"name": "x"},
+                 {"per_100g": {"kcal": 1, "protein_g": 0, "fat_g": 0, "carb_g": 0}},
+                 {"food_id": food, "ai_estimate_id": "k"}):
+        assert put_food(env, rec, body).status_code == 422, body
+    bad = {"kcal": 901, "protein_g": 1, "fat_g": 1, "carb_g": 1}
+    assert put_food(env, rec, {"name": "x", "per_100g": bad}).status_code == 422
+    assert put_food(env, rec, {"name": "x", "per_100g": {**bad, "kcal": -1}}).status_code == 422
+    assert put_food(env, rec, {"name": "x" * 51, "per_100g": {**bad, "kcal": 1}}).status_code == 422
+    assert put_food(env, rec, {"name": "   ", "per_100g": {**bad, "kcal": 1}}).status_code == 422
+    assert put_food(env, rec, {"food_id": food, "x": 1}).status_code == 422
+    # someone else's record looks like it does not exist
+    assert code(put_food(env, rec, {"food_id": food}, n=2)) == (404, "NOT_FOUND")
+    assert code(env.call(2, "DELETE", f"/records/{rec['id']}/food")) == (404, "NOT_FOUND")
+    assert put_food(env, rec, {"food_id": food}, n=None).status_code == 401
+    assert env.call(1, "PUT", f"/records/{rec['id']}/food", {"food_id": food},
+                    origin="https://evil.example").status_code == 403
+    # cancelled records cannot be tagged
+    env.call(1, "DELETE", f"/records/{rec['id']}")
+    assert code(put_food(env, rec, {"food_id": food})) == (409, "INVALID_STATE")
+    assert code(env.call(1, "DELETE", f"/records/{rec['id']}/food")) == (409, "INVALID_STATE")
+
+
+def test_tag_manual(env, seeded):
+    rec = new_record(env)
+    body = {"name": "  雞腿便當 ", "per_100g": {"kcal": 180, "protein_g": 9, "fat_g": 7, "carb_g": 20}}
+    r = put_food(env, rec, body)
+    assert r.status_code == 200, r.text
+    assert r.json()["food"] == {"name": "雞腿便當", "nutrition_source": "manual"}
+    row = env.admin.execute("SELECT food_id, ai_estimate_key, per100_kcal, per100_kcal_raw "
+                            "FROM public.food_records WHERE id = %s", (rec["id"],)).fetchone()
+    assert row == (None, None, 180, 180)
+
+
+# ------------------------------------------------------------------ AI estimate
+
+def test_ai_estimate_is_cached_and_stored(env, seeded):
+    name = f"測樹豆{uuid4().hex[:6]}"
+    calls = len(env.groq_calls)
+    r = env.call(1, "POST", "/ai-estimate", {"name": name, "state": "dried"})
+    assert r.status_code == 200, r.text
+    est = r.json()
+    assert est["name"] == f"{name}(乾燥)".lower()
+    assert est["per_100g"] == {"kcal": 150, "protein_g": 10, "fat_g": 5, "carb_g": 20}
+    assert (est["confidence"], est["needs_review"], est["prompt_version"]) == ("medium", True, "food-est-v1")
+    assert est["estimate_id"] == f"food-est-v1:{est['model']}:{est['name']}"
+    assert len(env.groq_calls) == calls + 1
+    assert env.call(1, "POST", "/ai-estimate", {"name": name, "state": "dried"}).json() == est
+    assert len(env.groq_calls) == calls + 1                      # the second one came from the table
+    assert env.call(2, "POST", "/ai-estimate", {"name": name, "state": "dried"}).json() == est
+    # another state is another estimate; "na" adds nothing to the name
+    assert estimate(env, name, "raw")[1].json()["name"] == f"{name}(生)".lower()
+    assert estimate(env, name, "na")[1].json()["name"] == name.lower()
+    assert len(env.groq_calls) == calls + 3
+    row = env.admin.execute("SELECT created_by::text, response_sha256 ~ '^[0-9a-f]{64}$' "
+                            "FROM public.food_ai_estimates WHERE cache_key = %s", (est["estimate_id"],)).fetchone()
+    assert row == (U[1], True)
+
+
+def test_ai_estimate_failures(env, seeded, monkeypatch):
+    name = f"測{uuid4().hex[:8]}"
+    env.groq_answer = {"recognized": False, "confidence": "low", "per_100g": {}}
+    r = env.call(1, "POST", "/ai-estimate", {"name": name, "state": "na"})
+    assert (r.status_code, r.json()) == (422, {"detail": "ESTIMATE_REJECTED", "reason": "NOT_RECOGNIZED"})
+    env.groq_answer = {"recognized": True, "confidence": "high",
+                       "per_100g": {"energy_kcal": 800, "protein_g": 1, "fat_g": 1, "carbohydrate_g": 1}}
+    r = env.call(1, "POST", "/ai-estimate", {"name": name, "state": "na"})
+    assert (r.status_code, r.json()["reason"]) == (422, "ENERGY_INCONSISTENT")
+    assert env.admin.execute("SELECT count(*) FROM public.food_ai_estimates WHERE name LIKE %s",
+                             (name + "%",)).fetchone()[0] == 0     # rejected answers are not stored
+    r = env.call(1, "POST", "/ai-estimate", {"name": "x" * 60, "state": "na"})
+    assert (r.status_code, r.json()["reason"]) == (422, "NAME_TOO_LONG")
+    env.groq_error = "UPSTREAM_HTTP_429"
+    assert code(env.call(1, "POST", "/ai-estimate", {"name": name, "state": "na"})) == (503, "ESTIMATE_UNAVAILABLE")
+    env.groq_error = None
+    for body in ({"name": name, "state": "boiled"}, {"name": name}, {"state": "na"}):
+        assert env.call(1, "POST", "/ai-estimate", body).status_code == 422
+    assert env.call(1, "POST", "/ai-estimate", {"name": name, "state": "na"}, origin=None).status_code == 403
+    assert env.call(None, "POST", "/ai-estimate", {"name": name, "state": "na"}).status_code == 401
+    # no key and no transport: unavailable, and nothing is called
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    bare = Env(env.admin, env.api, groq=False)
+    assert code(bare.call(1, "POST", "/ai-estimate", {"name": name, "state": "na"})) == (503, "ESTIMATE_UNAVAILABLE")
+
+
+def test_tag_with_ai_estimate(env, seeded):
+    rec = new_record(env)
+    _, r = estimate(env)
+    est = r.json()                                               # confidence medium
+    # a medium estimate cannot be used as it is
+    assert code(put_food(env, rec, {"ai_estimate_id": est["estimate_id"]})) == (409, "ESTIMATE_NEEDS_REVIEW")
+    assert env.call(1, "GET", f"/records/{rec['id']}").json()["food"] is None
+    # confirmed with the same numbers -> ai_estimate (values come from the stored estimate)
+    r = put_food(env, rec, {"ai_estimate_id": est["estimate_id"], "name": "雞腿便當",
+                            "per_100g": est["per_100g"]})
+    assert r.status_code == 200, r.text
+    assert r.json()["food"] == {"name": "雞腿便當", "nutrition_source": "ai_estimate"}
+    # one number changed -> manual, the estimate stays linked
+    edited = {**est["per_100g"], "kcal": 160}
+    r = put_food(env, rec, {"ai_estimate_id": est["estimate_id"], "name": "雞腿便當", "per_100g": edited})
+    assert r.json()["food"]["nutrition_source"] == "manual"
+    row = env.admin.execute("SELECT ai_estimate_key, per100_kcal FROM public.food_records WHERE id = %s",
+                            (rec["id"],)).fetchone()
+    assert row == (est["estimate_id"], 160)
+    # high confidence can be used without editing
+    env.groq_answer["confidence"] = "high"
+    _, r2 = estimate(env)
+    assert r2.json()["needs_review"] is False
+    r = put_food(env, rec, {"ai_estimate_id": r2.json()["estimate_id"]})
+    assert r.json()["food"]["nutrition_source"] == "ai_estimate"
+    assert r.json()["food"]["name"] == r2.json()["name"]
+    # untag drops the link too
+    env.call(1, "DELETE", f"/records/{rec['id']}/food")
+    assert env.admin.execute("SELECT ai_estimate_key FROM public.food_records WHERE id = %s",
+                             (rec["id"],)).fetchone() == (None,)
+    # editing without an estimate id is just manual
+    r = put_food(env, rec, {"name": "x", "per_100g": est["per_100g"]})
+    assert r.json()["food"]["nutrition_source"] == "manual"
+
+
+# ------------------------------------------------------------------ complete-manually
+
+def complete(env, rec, method, value=None, n=1, rid=None):
+    body = {"request_id": str(rid or uuid4()), "method": method}
+    if value is not None:
+        body["value"] = value
+    return env.call(n, "POST", f"/records/{rec['id']}/complete-manually", body)
+
+
+def basis(env, rec):
+    return env.admin.execute("SELECT eaten_basis, container_type_id::text, container_weight_g, after_g "
+                             "FROM public.food_records WHERE id = %s", (rec["id"],)).fetchone()
+
+
+def test_complete_each_method(env, seeded):
+    ct = seeded["ctype"]
+    for method, value, eaten, expect in (
+        ("container_type", ct["測瓷碗"], 350.0, ("container_type", ct["測瓷碗"], 150, None)),
+        ("container_weight", 120.5, 379.5, ("container_weight", None, 120.5, None)),
+        ("ignore_container", None, 500.0, ("ignore_container", None, None, None)),
+        ("eaten_g", 230, 230.0, ("manual", None, None, None)),
+        ("eaten_g", 0, 0.0, ("manual", None, None, None)),
+    ):
+        rec = new_record(env, 500.0)
+        r = complete(env, rec, method, value)
+        assert r.status_code == 200, (method, r.text)
+        assert (r.json()["status"], r.json()["eaten_g"], r.json()["after_g"]) == ("complete", eaten, None)
+        assert basis(env, rec) == expect, method
+        assert r.json()["eaten_basis"] == expect[0]
+
+
+def test_complete_from_incomplete_and_nutrients(env, seeded):
+    rec = new_record(env, 500.0)
+    put_food(env, rec, {"food_id": seeded["food"]["測白飯"]})
+    env.admin.execute("UPDATE public.food_records SET status = 'incomplete' WHERE id = %s", (rec["id"],))
+    r = complete(env, rec, "container_weight", 100)
+    assert (r.status_code, r.json()["eaten_g"]) == (200, 400.0)
+    assert r.json()["nutrients"]["kcal"] == 720.0
+    today = env.call(1, "GET", "/today").json()
+    assert rec["id"] in [x["id"] for x in today["records"]] and not today["incomplete"]
+
+
+def test_complete_errors(env, seeded):
+    ct = seeded["ctype"]
+    rec = new_record(env, 500.0)
+    assert code(complete(env, rec, "container_weight", 500.1)) == (422, "NEGATIVE_AMOUNT")
+    assert code(complete(env, rec, "container_type", ct["測超重容器"])) == (422, "NEGATIVE_AMOUNT")
+    assert code(complete(env, rec, "container_type", str(uuid4()))) == (422, "FOOD_NOT_FOUND")
+    for method, value in (("container_type", "not-a-uuid"), ("container_type", None),
+                          ("container_weight", 0), ("container_weight", -5), ("container_weight", None),
+                          ("container_weight", "12"), ("container_weight", True),
+                          ("container_weight", 20001), ("eaten_g", -1), ("eaten_g", 5000.1),
+                          ("eaten_g", None), ("eaten_g", [1]), ("ignore_container", 5)):
+        assert code(complete(env, rec, method, value)) == (422, "VALIDATION_ERROR"), (method, value)
+    assert complete(env, rec, "weigh_it", 1).status_code == 422
+    assert env.call(1, "POST", f"/records/{rec['id']}/complete-manually", {"method": "ignore_container"}
+                    ).status_code == 422                          # no request_id
+    assert code(complete(env, rec, "ignore_container", n=2)) == (404, "NOT_FOUND")
+    assert complete(env, rec, "ignore_container", n=None).status_code == 401
+    assert env.call(1, "POST", f"/records/{rec['id']}/complete-manually",
+                    {"request_id": str(uuid4()), "method": "ignore_container"}, origin=None).status_code == 403
+    assert env.admin.execute("SELECT status FROM public.food_records WHERE id = %s",
+                             (rec["id"],)).fetchone() == ("open",)       # nothing above changed it
+    # eaten_g edge: exactly the maximum is fine
+    assert complete(env, rec, "eaten_g", 5000).status_code == 200
+    # already complete, cancelled -> INVALID_STATE; scale after-weight no longer works either
+    assert code(complete(env, rec, "ignore_container")) == (409, "INVALID_STATE")
+    env.reading(100)
+    assert code(env.after(1, rec["id"])) == (409, "INVALID_STATE")
+    gone = new_record(env)
+    env.call(1, "DELETE", f"/records/{gone['id']}")
+    assert code(complete(env, gone, "ignore_container")) == (409, "INVALID_STATE")
+
+
+def test_complete_is_idempotent(env, seeded):
+    rec = new_record(env, 500.0)
+    rid = uuid4()
+    first = complete(env, rec, "container_weight", 100, rid=rid)
+    assert first.status_code == 200
+    again = complete(env, rec, "container_weight", 100, rid=rid)
+    assert (again.status_code, again.json()) == (200, first.json())
+    other = new_record(env, 400.0)
+    assert code(complete(env, other, "ignore_container", rid=rid)) == (409, "REQUEST_CONFLICT")
+    assert code(complete(env, rec, "ignore_container", n=2, rid=rid)) == (409, "REQUEST_CONFLICT")
+    assert env.admin.execute("SELECT status FROM public.food_records WHERE id = %s",
+                             (other["id"],)).fetchone() == ("open",)
+
+
+# ------------------------------------------------------------------ privileges (stage 2)
+
+def test_stage2_functions_not_callable_by_anon(pg):
+    _, api = pg
+    for role in ("anon", "authenticated"):
+        api.execute(sql.SQL("SET ROLE {}").format(sql.Identifier(role)))
+        try:
+            with pytest.raises(psycopg.errors.InsufficientPrivilege):
+                api.execute("SELECT public.food_untag(%s, %s)", (U[1], uuid4()))
+            with pytest.raises(psycopg.errors.InsufficientPrivilege):
+                api.execute("SELECT public.food_complete_manually(%s, %s, %s, 'ignore_container', NULL, NULL)",
+                            (U[1], uuid4(), uuid4()))
+        finally:
+            api.execute("SET ROLE service_role")
+
+
+def test_tables_not_writable_by_service_role_where_not_granted(pg):
+    _, api = pg
+    with pytest.raises(psycopg.errors.InsufficientPrivilege):
+        api.execute("UPDATE public.food_ai_estimates SET confidence = 'high'")
+    with pytest.raises(psycopg.errors.InsufficientPrivilege):
+        api.execute("INSERT INTO public.food_container_types (name, ref_weight_g, source) VALUES ('x', 1, 'x')")
