@@ -65,11 +65,13 @@ B1–B5 完成時，**舊流程照常運作**（新端點存在但沒人呼叫�
 | Discord 指令（12-16 22:27，PR #20＋#24，TS=`20261216_222239`） | Receiver 重建（PR #24 補上 Dockerfile 漏複製的 `h4_switch_ui.py`）；`register_h4_commands.py` 註冊 `/switch-user`、`/scale-status`。實測：`/scale-status` 顯示 bambamboo v3、`/switch-user` 本人重選維持 v3、pi-57 換人 → v4，Web App 同步顯示「波吉王子」✅。回滾：`backups/receiver-pre-h4cmd-20261216_222239.tar.gz`、image `discord-receiver-discord-receiver:pre-h4cmd-20261216_222239` |
 | 食物三表 migration（PR #23） | 由其他對話執行（pi 告知 12-16 22:20）；本檔未另行核對 |
 | 食物秤即時重量（12-16 22:28） | pi-an 的 food-live 服務已推送：Web App 卡片顯示食物秤（state `EMPTY`、−6 g、穩定）。水秤仍離線（B6 未切換） |
+| 飲食 API 第一階段（12-16 23:02，PR #25→#28，TS=`20261216_225117`） | `FOOD_ENABLED=true`；PR #28 把 #25 從 `db/food-records` 帶進 main 並補 `Dockerfile` 的 `food.py`。登入後 `/app/api/food/today` 回 `{date, records, open, incomplete, untagged, totals}` ✅ |
+| 飲食第二階段＋H4 通知＋tick（12-16 23:12，PR #27、#18、#29，TS=`20261216_230723`） | api：`food_tagging`、`h4_notifications` migration 由其他對話執行；`webapp.env` 加 `GROQ_API_KEY`（新建 `smartintake-api` 金鑰，於 Pi 以隱藏輸入寫入）；PR #29 補 `Dockerfile` 漏的 `nutrition_estimate.py`（缺少會讓 api 無法啟動）。Receiver：`h4_ui.py`、`h4_dispatch.py`。檢查：food search／h4 tick 無認證 401、8080 碰不到 `/internal/h4/tick`、Receiver 匯入 OK、無效簽章 401 ✅。**tick**：PR #29 改為執行 `h4_dispatch.py`（tick＋派送＋ack；原 unit 只入列不派送，且把內部金鑰放在 curl 參數、讀不存在的 `internal.env`），`EnvironmentFile`＝`api.env`、`discord.env`。安裝 `/etc/systemd/system/smartintake-h4-tick.{service,timer}`，`enable --now` timer；首次執行送出 3 則今日換人的積存通知 ✅。停用：`sudo systemctl disable --now smartintake-h4-tick.timer`。回滾：`backups/pre-notify-20261216_230723.tar.gz`（api、web-dist、discord-receiver）、兩個 image tag `pre-notify-20261216_230723`、`secrets/webapp.env.pre-notify-20261216_230723` |
 | B5 驗證（12-16 21:24） | 正式網址：組員換成自己 → pi 換回，`h4.binding` version 3、owner bambamboo ✅；Discord `/water` 回歸 ✅ |
 | Mac 實測（12-16 21:14） | 正式庫第一次綁定 → pi（version 1）✅；Discord `/water` 回歸 ✅ |
 | B3 成員（12-16 21:07） | `bambamboo`（pi）、`波吉王子`（pi-57）、`Coffee__YA3`（pi-an）。T1–T5 未加入（E3 需要時再加） |
 
-## 3. 尚未上線的部分（已指派 pi-57，tracking.md B2、B3）
+## 3. 通知派送與 tick（✅ 12-16 23:12 上線，見執行紀錄）
 
 - 換人通知與 10 分鐘提醒的**派送**（outbox → Discord Receiver），以及提醒按鈕。pi 決定：等 pi-57 的 PR，先不上線也沒關係。
 - `h4_tick` **排程**（跨日標記 incomplete、提醒入列）。
