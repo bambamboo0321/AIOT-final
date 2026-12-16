@@ -127,6 +127,32 @@ async def discord_interactions(request: Request, background_tasks: BackgroundTas
             }
 
     if interaction.get("type") == 3:
+        custom_id = interaction.get("data", {}).get("custom_id", "")
+        if isinstance(custom_id, str) and custom_id.startswith("si:h4:"):
+            import asyncio
+            from h4_switch_ui import ApiError, default_api_post
+            from h4_ui import handle_h4_button
+
+            def call_h4_action(did, request_id, event_id, action):
+                try:
+                    return default_api_post(
+                        f"/internal/discord/h4/events/{event_id}/{action}",
+                        {"discord_user_id": did, "request_id": str(request_id)},
+                    )
+                except ApiError as err:
+                    return {"error": err.detail or f"HTTP_{err.status}"}
+
+            try:
+                return await asyncio.wait_for(
+                    asyncio.to_thread(handle_h4_button, interaction, call_h4_action),
+                    timeout=2.8,
+                )
+            except Exception:
+                return {
+                    "type": 4,
+                    "data": {"content": "雙秤服務暫時無法使用，請稍後再試。", "flags": 64},
+                }
+
         from water_ui import handle_water_button
         return await handle_water_button(interaction)
 

@@ -893,12 +893,17 @@ if webapp_enabled():
     if os.environ.get("H4_ENABLED", "").lower() == "true":
         from uuid import UUID as _UUID
         from h4_rpc import create_router as create_h4_router
+        from h4_notify import notify_routes as create_h4_notify_router
         app.include_router(create_h4_router(
             db_request,
             session_secret=os.environ["WEBAPP_SESSION_SECRET"],
             receiver_key=INTERNAL_KEY,
             sensor_key=SENSOR_KEY,
             webapp_origin=os.environ["WEBAPP_ORIGIN"],
+        ))
+        app.include_router(create_h4_notify_router(
+            lambda fn, payload: db_request("POST", f"rpc/{fn}", payload=payload),
+            receiver_key=INTERNAL_KEY,
         ))
 
         def _h4_status(uid, device_id):

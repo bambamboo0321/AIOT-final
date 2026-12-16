@@ -1,0 +1,9 @@
+[Unit]
+Description=SmartIntake H4 tick (expire midnight suspended events & enqueue 10-min reminders)
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=pi
+EnvironmentFile=/home/pi/smartintake/secrets/internal.env
+ExecStart=/usr/bin/curl --fail --silent --show-error --max-time 5 -X POST -H "X-SmartIntake-Internal-Key: ${SMARTINTAKE_API_KEY}" http://127.0.0.1:18081/internal/h4/tick

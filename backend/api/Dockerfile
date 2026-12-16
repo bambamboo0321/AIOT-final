@@ -11,7 +11,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 RUN useradd --create-home --uid 10001 appuser
 
-COPY --chown=10001:10001 app.py webapp.py live.py h4_http.py h4_rpc.py food.py ./
+COPY --chown=10001:10001 app.py webapp.py live.py h4_http.py h4_rpc.py h4_notify.py food.py ./
 
 USER appuser
 
