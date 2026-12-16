@@ -1,3 +1,4 @@
+from decimal import Decimal
 from datetime import datetime, timedelta
 from uuid import uuid4
 
@@ -183,7 +184,7 @@ def test_worker_resume(worker,db,after):
 
 
 def test_first_pickup_and_auth(worker,db):
-    assert worker.get(DEVICE_PATH+"/binding",headers={"X-SmartIntake-Sensor-Key":"wrong"}).status_code==401
+    assert worker.get(DEVICE_PATH+"/binding",headers={"X-SmartIntake-Sensor-Key":"wrong"}).status_code==403
     assert worker.get("/internal/sensor/devices/fake/binding").status_code==403
     stale=pickup(worker)
     change(worker,"b",1)
@@ -245,3 +246,49 @@ def test_unbound_and_repeat(worker,db):
     wrong=dict(pickup(worker),expected_session_id=str(uuid4()))
     assert worker.post(EVENTS+"start",json=wrong).json()["detail"]=="VERSION_CONFLICT"
     assert worker.post(EVENTS+"start",json=dict(wrong,weight_before_g=412)).json()["detail"]=="IDEMPOTENCY_CONFLICT"
+
+
+@pytest.mark.parametrize("resume", [False, True], ids=["complete", "resume"])
+@pytest.mark.parametrize("after,amount", [(790.001, None), (790, 10), (300, 500), (199, 601)])
+def test_raw_delta_threshold(worker, db, resume, after, amount):
+    db.execute("UPDATE h4_lab.station SET baseline=800")
+    data = pickup(worker, 800)
+    assert worker.post(EVENTS+"start", json=data).status_code == 201
+    if resume:
+        change(worker, "b", 1)
+        change(worker, "a", 2)
+        path, body = DEVICE_PATH+"/baseline", baseline(3, after)
+    else:
+        path = EVENTS+data["event_id"]+"/complete"
+        body = dict(weight_after_g=after, observed_at=NOW)
+    result = worker.post(path, json=body).raise_for_status().json()
+    assert worker.post(path, json=body).json() == result
+    if amount is None:
+        assert result == ({"resumed": None} if resume else
+                          {"outcome": "no_record", "reason": "out_of_range"})
+    else:
+        record = result["resumed"] if resume else result
+        assert record["amount_ml"] == amount
+        assert record["recipient_discord_id"] == "100000000000000001"
+    rows = db.execute("SELECT ml,status FROM h4_lab.record").fetchall()
+    assert rows == ([] if amount is None else [(amount, "pending")])
+    assert db.execute("SELECT baseline FROM h4_lab.station").fetchone() == (Decimal(str(after)),)
+
+
+@pytest.mark.parametrize("key", [None, "", "wrong"])
+def test_all_sensor_routes_forbid_invalid_key(worker, db, key):
+    header = "X-SmartIntake-Sensor-Key"
+    data = pickup(worker)
+    event = EVENTS+data["event_id"]
+    del worker.headers[header]
+    headers = {} if key is None else {header: key}
+    for method, path, body in [
+        ("GET", DEVICE_PATH+"/binding", None),
+        ("POST", EVENTS+"start", data),
+        ("POST", event+"/complete", dict(weight_after_g=300, observed_at=NOW)),
+        ("POST", DEVICE_PATH+"/baseline", baseline(1, 300)),
+        ("GET", event, None),
+    ]:
+        response = worker.request(method, path, headers=headers, json=body)
+        assert response.status_code == 403 and response.json() == {"detail": "Forbidden"}
+    assert not db.execute("SELECT FROM h4_lab.water_event").fetchall()

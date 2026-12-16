@@ -126,7 +126,7 @@ function render({station:s,events,notices}){
  let [title,note,next]=steps[step]
  const confirmed=e?.status==='confirmed', refill=e?.after_g!=null&&Number(e.before_g)<=Number(e.after_g)
  if(step===7){
-   title=confirmed?'T1 已確認 '+e.ml+' mL':e.status==='rejected'?'T1 已拒絕這筆紀錄':refill?'重量未減少，沒有建立紀錄':'差值超出範圍，沒有建立紀錄'
+   title=confirmed?'T1 已確認 '+e.ml+' mL':e.status==='rejected'?'T1 已拒絕這筆紀錄':refill?'重量未減少，沒有建立紀錄':'差值未滿 10 g，沒有建立紀錄'
    note='新基準為 '+s.baseline+' g。'+(confirmed?'飲水量只計入 T1，T2 沒有新增紀錄。':'本次不計入飲水量。')
  }
  put('title',title);put('note',note);put('next',next+'　→')

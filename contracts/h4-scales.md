@@ -1,0 +1,60 @@
+# H4 v0.2 共用綁定與換人 API
+
+2026-12-16，供 Web App、Discord Receiver、Worker 對接審查。補充 [情境與交易規格](https://github.com/bambamboo0321/AIOT-final/blob/f377e928c730456eb4bff05c488df0437dc330a8/contracts/h4-session.md)。以下四個入口已在 [本機實驗](../experiments/h4_v2/README.md) 驗證，尚未部署。舊版 /h4 只供測試。
+
+## 身分與請求
+
+| 方法與路徑 | 身分來源 | JSON 欄位 |
+| --- | --- | --- |
+| GET /app/api/scales/status | Web Session | 無 |
+| POST /app/api/scales/switch | Web Session | request_id、expected_version |
+| POST /internal/discord/h4/scales/status | 已驗簽的 Receiver | discord_user_id |
+| POST /internal/discord/h4/scales/switch | 已驗簽的 Receiver | discord_user_id、request_id、expected_version |
+
+- Web 驗證 si_session 簽章與期限，以 uid 對應 app_users.id。實驗以合成 UUID 對應成員。沒有 uid 時不回退到 did。瀏覽器不提供 actor、owner、目標 ID 或內部金鑰。
+- Receiver 驗證 Discord 簽章後從互動本人取 17–20 位數字字串 discord_user_id，以 X-SmartIntake-Internal-Key 呼叫內部入口。服務端映射至同一成員。不得使用指令參數指定身分。內部入口不對瀏覽器開放，正式 Receiver 驗簽仍需整合測試。
+- 兩端都檢查場域成員。只能切換為本人。request_id 是單次操作的 UUID，expected_version 是畫面上看到的非負整數版本。Discord 重送同一互動須沿用同一 UUID。未列出的 JSON 欄位拒絕。
+
+Web 換人範例，若由 Receiver 呼叫，另加其驗證後的 discord_user_id。
+
+```json
+{"request_id":"aa25810b-20f7-4272-817d-15ff2de3b4dc","expected_version":1}
+```
+
+## 共用 200 回應
+
+T1 拿杯，T2 接手後由 T1 查詢的範例。
+
+```json
+{
+  "outcome":"status", "owner":"T2", "version":2,
+  "session_id":"323ec727-2864-4838-9518-4b874b2fbf9f",
+  "is_mine":false, "ready":false,
+  "water_state":"idle", "my_water_state":"suspended"
+}
+```
+
+- outcome 為 status（查詢）、changed（實際換人）或 unchanged（本人重選）。實際換人立即生效，雙秤共用新 session_id（UUID）與遞增一次的 version。原事件保留 owner 與前重，通知同交易入列。同人重選保留基準及版本。
+- owner 是共用成員代號，is_mine 表示是否為查詢者。初始 owner、session_id 為 null，version 為 0，is_mine、ready 為 false。
+- water_state 表示目前綁定者，my_water_state 表示本人，取值為 idle（閒置）、lifted（拿起中）、suspended（暫停中）。已綁定且 idle、ready=false 時等待水秤基準。原主人換回仍暫停，收到穩定 baseline 才恢復。待確認紀錄不算進行中事件。回應不揭露重量、事件 ID 或 Discord ID。
+- 查詢與切換均取場域鎖內快照。重送回原快照，之後應查詢最新狀態。不得快取個人結果。
+
+| HTTP | detail 或原因 | 用戶端處理 |
+| --- | --- | --- |
+| 401 | LOGIN_REQUIRED、INVALID_RECEIVER | 檢查登入或內部認證 |
+| 403 | NOT_A_MEMBER、INVALID_ORIGIN | 停止請求，核對成員或來源 |
+| 409 | VERSION_CONFLICT | 重讀狀態，讓本人重新決定，使用新 UUID |
+| 409 | IDEMPOTENCY_CONFLICT | 同 UUID 的人或內容不一致，檢查請求 |
+| 422 | FastAPI 欄位驗證錯誤 | 修正輸入 |
+| 503 | TEMPORARILY_UNAVAILABLE | 同斷線情境，原 UUID、原內容重試 |
+
+## Sensor 修訂
+
+五個 /internal/sensor 端點的 X-SmartIntake-Sensor-Key 缺漏、空值或錯誤統一回 403，detail 為 Forbidden。裝置白名單仍限 water_scale_01。D3 由 pi-an 決定後再補食物事件。
+
+complete 與恢復用的 baseline 都用「拿起前重量 − 放回重量」原始差值判定。差值 ≥ 10 g 才建立 pending，無 500 mL 上限。單次感測值仍須在 (0, 10000] g。差值 ≤ 0 時 complete 回 no_record/refill，0 至 10 g 之間回 no_record/out_of_range。兩者在恢復時均回 resumed=null 並更新基準。FakeServer f186359 先取兩位小數，9.999 g 等臨界值可能與本機 API 不同。
+
+## 正式環境接法（待 pi 決定）
+
+1. 建議沿用後端 db_request("POST", "rpc/<函式名>", payload=...)，送至 /rest/v1/rpc/<函式名>。每次操作透過一個 RPC 原子處理成員查核、場域鎖、事件、通知與冪等結果。正式容器沿用既有 Supabase secret。實驗庫保留 psycopg，尚未驗證 PostgREST。
+2. 正式函式名稱、資料表與欄位對應確認後另附 migration。採 SECURITY INVOKER，撤銷 PUBLIC、anon、authenticated 的函式執行權，只授予 service_role 所需的 EXECUTE、查詢與必要欄位的 INSERT／UPDATE。保留 water_records 現有權限限制，不授予 DELETE 或 TRUNCATE。實驗 schema 與重設程式不可用於正式庫。

@@ -20,7 +20,7 @@ def main():
         with connect() as db:
             db.execute(Path(__file__).with_name("schema.sql").read_text())
             members = db.execute("""
-                SELECT id, discord_id FROM h4_lab.member
+                SELECT id, discord_id, app_user_id FROM h4_lab.member
                 WHERE id IN ('T1','T2','T3') ORDER BY id
             """).fetchall()
         secret = token_urlsafe()
@@ -29,8 +29,8 @@ def main():
         app = create_app(connect, {}, worker, session_secret=secret, receiver_key=receiver)
         app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
         print("Disposable lab only. Use these assignments in a second shell:")
-        for name, did in members:
-            token = sign_session(dict(did=did, exp=int(time())+3600), secret)
+        for name, did, uid in members:
+            token = sign_session(dict(uid=str(uid), did=did, exp=int(time())+3600), secret)
             print(f"{name}={token} DID_{name}={did}")
         print(f"RECEIVER={receiver} WORKER={worker}", flush=True)
         uvicorn.run(app, host="127.0.0.1", port=18088, access_log=False)

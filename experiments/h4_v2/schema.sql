@@ -10,8 +10,10 @@ ALTER TABLE member ADD COLUMN discord_id text UNIQUE;
 UPDATE member SET discord_id='10000000000000000'||(CASE id WHEN 'pi' THEN '6' WHEN 'pi-an'
     THEN '7' WHEN 'pi-57' THEN '8' ELSE right(id,1) END);
 ALTER TABLE member ALTER COLUMN discord_id SET NOT NULL;
-CREATE TABLE limits (singleton boolean PRIMARY KEY CHECK(singleton), min_ml numeric, max_ml numeric);
-INSERT INTO limits VALUES(true,10,500); -- Temporary legacy thresholds, subject to review.
+-- Synthetic UUIDs stand in for app_users.id in signed Web sessions.
+ALTER TABLE member ADD COLUMN app_user_id uuid UNIQUE;
+UPDATE member SET app_user_id=('00000000-0000-4000-8000-00000000000'||right(discord_id,1))::uuid;
+ALTER TABLE member ALTER COLUMN app_user_id SET NOT NULL;
 CREATE TABLE station (
     singleton boolean PRIMARY KEY CHECK (singleton),
     owner text REFERENCES member, version bigint NOT NULL DEFAULT 0,
@@ -124,7 +126,7 @@ BEGIN
             UPDATE station SET baseline=weight RETURNING * INTO st;
             delta := ev.before_g-weight;
             outcome := 'baseline_only';
-            IF delta>0 AND (SELECT delta BETWEEN min_ml AND max_ml FROM limits) THEN
+            IF delta >= 10 THEN  -- raw grams, inclusive, no upper bound on the difference
                 INSERT INTO record(source_event_id,ml) VALUES(eid,delta);
                 outcome := 'pending';
             END IF;

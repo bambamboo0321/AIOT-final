@@ -9,14 +9,14 @@
 .venv/bin/python -m pytest -sv experiments/h4_v2
 ```
 
-本機 PostgreSQL 16.2，20 項通過，1 項 Starlette／AnyIO 棄用警告。案例涵蓋兩種鎖順序、換人通知佇列、恢復、補水、十分鐘提醒、跨日、確認權限、重送與 H4-26。這是本機 API 測試，未跑實機 E3。舊 experiments/h4_mock、#6 展示及 #8 接入仍採用舊行為，不能直接切換上線。
+初版水秤測試使用本機 PostgreSQL 16.2，20 項通過，1 項 Starlette／AnyIO 棄用警告。案例涵蓋兩種鎖順序、換人通知佇列、恢復、補水、十分鐘提醒、跨日、確認權限、重送與 H4-26。這是本機 API 測試，未跑實機 E3。舊 experiments/h4_mock、#6 展示及 #8 接入仍採用舊行為，不能直接切換上線。
 
 ## 組長對接
 
 - sensor.py 提供契約的五個 /internal/sensor 端點，api.create_app 注入本機連線工廠、合成身分與 Worker 金鑰。測試用 /h4 指令只模擬已驗證的身分。正式 Receiver、身分映射、排程與派送尚待對接。沒有修改現行 water-event-for-discord。
 - 本機白名單暫用 water_scale_01。Worker 需每 5 秒讀 binding。切換時若還有杯子，先等舊杯移走；已空秤則等穩定放杯。只送第一個可信穩定值至 baseline。若拿起前還沒有 baseline，API 會回 409 NO_BASELINE。完整範例見 test_water.py 的 test_worker_resume 和 test_h4_26_worker_trace。
 - 成功回應與已保存的衝突均使用原操作、ID、相同內容重送。回覆保留原始 recipient_discord_id，Worker 須用 record_id 去重確認私訊。暫停事件由 baseline 唯一恢復，舊 complete 即使延遲也不寫新讀值。換人通知與提醒意圖保存在 outbox，Worker 以 GET event 核對再通知，不可由兩個派送者重複送。提醒以伺服器接受 start 的時間為基準，observed_at 另存供核對。
-- 待 pi 確認的測試值為 10–500 mL（含端點）、Asia/Taipei 日界、暫停時亦於滿十分鐘提醒一次。D3 食物端點仍待 pi-an。部署前需驗證正式 device_id、成員對照、RPC 權限、Worker 自動重送、跨日排程及通知送達。
+- 依審查決議，原始差值 ≥ 10 g 建立 pending，取消 500 mL 上限。Sensor Key 缺漏或無效統一回 403。台北日界與暫停時亦於滿十分鐘提醒一次仍待確認。D3 食物端點仍待 pi-an。部署前需驗證正式 device_id、成員對照、RPC 權限、Worker 自動重送、跨日排程及通知送達。
 
 ## H4 v0.2 互動展示
 
@@ -72,11 +72,11 @@ git fetch origin feat/h4-water-worker
 
 第二輪只替換測試中的 FakeServer 建構方式，保留原 Worker 狀態機與斷言。Bridge 將 U1–U3 映射至 T1–T3，將事件代號換成 UUID，透過本機 API 執行切換及量測，再查詢紀錄與通知佇列。跨日、基準遺失、解除綁定由測試直接在暫存庫模擬。這些測試不驗證正式排程、網路、Discord 送達或 GPIO。
 
-**尚待對齊**　FakeServer 將差值四捨五入到小數兩位後檢查 10 g 下限，未設上限。H4 使用原始差值及 10–500 mL 閉區間。這 12 個情境未涵蓋上限與近門檻的小數差異。
+**尚待對齊**　FakeServer 將差值四捨五入到小數兩位後檢查 10 g 下限，未設上限。H4 直接以原始差值 ≥ 10 g 判斷，亦無上限。這 12 個情境未涵蓋 9.999 g 等近門檻的小數差異。
 
 ## App／Discord 共用切換與狀態（2026-12-16 本機提案）
 
-以下路徑與欄位待 pi 確認。兩個入口共用同一個 PostgreSQL 交易與版本，飲水秤和食物秤使用同一份 owner。食物事件仍待 D3。沒有更改舊版 /internal/discord/h4、正式 Web App、Receiver、Worker 契約或舊展示。
+[共用介面契約](../../contracts/h4-scales.md) 的路徑與欄位待 pi 確認。兩個入口共用同一個 PostgreSQL 交易與版本，飲水秤和食物秤使用同一份 owner。食物事件仍待 D3。沒有更改舊版 /internal/discord/h4、正式 Web App、Receiver、Worker 契約或舊展示。
 
 | 入口 | 方法與路徑 | 身分及輸入 |
 | --- | --- | --- |
@@ -85,7 +85,7 @@ git fetch origin feat/h4-water-worker
 | Discord 查詢 | POST /internal/discord/h4/scales/status | X-SmartIntake-Internal-Key，JSON 傳 discord_user_id |
 | Discord 換成我 | POST /internal/discord/h4/scales/switch | 同一 Receiver 金鑰與身分，另傳 request_id、expected_version |
 
-Web 取已驗證 Cookie 內的 did。Discord 只信任已驗簽的 Receiver，必須由 Receiver 取互動本人的 Discord ID，不能用使用者輸入的 ID。兩者以 discord_id 對應本機白名單。前端不可取得 Receiver 或 Worker 金鑰。正式上線前需核對 app_users、反向代理 Origin、Receiver 驗簽與成員管理。
+Web 只用已驗證 Cookie 內的 uid 對應 app_users.id。Discord 只信任已驗簽的 Receiver，必須由 Receiver 取互動本人的 Discord ID，不能用使用者輸入的 ID。本機以合成 UUID 或受信任的 Discord ID 對應同一份成員白名單。前端不可取得 Receiver 或 Worker 金鑰。正式上線前需核對 app_users、反向代理 Origin、Receiver 驗簽與成員管理。
 
 四個入口共用 200 回應。以下為 T2 接手、T1 查詢的範例。
 
@@ -124,4 +124,4 @@ curl -s -H "X-SmartIntake-Internal-Key: $RECEIVER" -H 'Content-Type: application
 curl -s -b "si_session=$T1" "$base/app/api/scales/status"
 ```
 
-[本機驗證結果](scales-results.txt) 通過 34 項（新增 14 項，另有 1 項 Starlette／AnyIO 棄用警告）。涵蓋並發、重送、非成員、代選、多人暫停、恢復及鎖逾時。Worker 原 12 個情境在 FakeServer 與 FastAPI＋PostgreSQL 各通過 12 項。另以本機 HTTP 呼叫四個入口，確認 T1 能讀到 T2 接手後的 v2。沒有執行實機 E3。
+[本機驗證結果](scales-results.txt) 通過 46 項（本輪新增 12 項，另有 1 項 Starlette／AnyIO 棄用警告）。涵蓋並發、重送、非成員、代選、多人暫停、恢復及鎖逾時。Worker 原 12 個情境在 FakeServer 與 FastAPI＋PostgreSQL 各通過 12 項。另以本機 HTTP 呼叫四個入口，確認 T1 能讀到 T2 接手後的 v2。沒有執行實機 E3。

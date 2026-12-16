@@ -34,6 +34,6 @@ test_three_users_rotation_no_wrong_owner (water_worker.tests.test_fsm.TestSwitch
 test_unbind_drops_open_event (water_worker.tests.test_fsm.TestSwitch.test_unbind_drops_open_event) ... ok
 
 ----------------------------------------------------------------------
-Ran 12 tests in 0.591s
+Ran 12 tests in 0.600s
 
 OK

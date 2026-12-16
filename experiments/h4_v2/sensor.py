@@ -36,8 +36,8 @@ class Baseline(Sample):
 
 def router(connect, key):
     def verify(x_smartintake_sensor_key: str = Header(default="")):
-        if not compare_digest(x_smartintake_sensor_key.encode(), key.encode()):
-            raise HTTPException(401)
+        if not key or not compare_digest(x_smartintake_sensor_key.encode(), key.encode()):
+            raise HTTPException(403, "Forbidden")
 
     routes = APIRouter(prefix="/internal/sensor", dependencies=[Depends(verify)])
 

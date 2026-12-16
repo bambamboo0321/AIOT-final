@@ -45,15 +45,18 @@ def router(connect, session_secret, receiver_key):
             session = verify_session(request.cookies.get(SESSION_COOKIE), session_secret)
         except (ValueError, TypeError, UnicodeError):
             session = None
-        if not session or not isinstance(session.get("did"), str):
+        if not session or not isinstance(session.get("uid"), str):
             raise HTTPException(401, "LOGIN_REQUIRED")
-        return session["did"]
+        try:
+            return UUID(session["uid"])
+        except ValueError:
+            raise HTTPException(401, "LOGIN_REQUIRED") from None
 
     def receiver(x_smartintake_internal_key: str = Header(default="")):
         if not compare_digest(x_smartintake_internal_key.encode(), receiver_key.encode()):
             raise HTTPException(401, "INVALID_RECEIVER")
 
-    def operate(did: str, response: Response, switch: Switch | None = None):
+    def operate(identity: UUID | str, response: Response, switch: Switch | None = None):
         response.headers["Cache-Control"] = "private, no-store"
         body = {"action": "status", "view": "scales"}
         rid = uuid4()
@@ -66,8 +69,10 @@ def router(connect, session_secret, receiver_key):
                 db.execute("SET LOCAL statement_timeout='1500ms'")
                 row = db.execute("""
                     SELECT h4_lab.operate(id, %s, %s) FROM h4_lab.member
-                    WHERE discord_id=%s
-                """, (rid, Jsonb(body), did)).fetchone()
+                    WHERE app_user_id=%s OR discord_id=%s
+                """, (rid, Jsonb(body),
+                      identity if isinstance(identity, UUID) else None,
+                      identity if isinstance(identity, str) else None)).fetchone()
                 if not row:
                     raise HTTPException(403, "NOT_A_MEMBER")
                 result = row[0]
@@ -79,16 +84,16 @@ def router(connect, session_secret, receiver_key):
             raise HTTPException(503, "TEMPORARILY_UNAVAILABLE") from None
 
     @routes.get("/app/api/scales/status")
-    def web_status(response: Response, did: str = Depends(web_actor)) -> Snapshot:
-        return operate(did, response)
+    def web_status(response: Response, uid: UUID = Depends(web_actor)) -> Snapshot:
+        return operate(uid, response)
 
     @routes.post("/app/api/scales/switch")
     def web_switch(body: Switch, request: Request, response: Response,
-                   did: str = Depends(web_actor)) -> Snapshot:
+                   uid: UUID = Depends(web_actor)) -> Snapshot:
         origin = request.headers.get("origin")
         if origin and origin != str(request.base_url).rstrip("/"):
             raise HTTPException(403, "INVALID_ORIGIN")
-        return operate(did, response, body)
+        return operate(uid, response, body)
 
     @routes.post("/internal/discord/h4/scales/status", dependencies=[Depends(receiver)])
     def discord_status(body: DiscordActor, response: Response) -> Snapshot:

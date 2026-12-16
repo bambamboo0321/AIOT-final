@@ -26,7 +26,8 @@ def did(n):
 
 
 def cookie(n, seconds=600):
-    token = sign_session({"did": did(n), "exp": int(time()) + seconds}, "web-key")
+    uid = f"00000000-0000-4000-8000-{n:012d}"
+    token = sign_session({"uid": uid, "did": did(n), "exp": int(time()) + seconds}, "web-key")
     return {"Cookie": f"{SESSION_COOKIE}={token}"}
 
 
@@ -203,3 +204,17 @@ def test_multiple_paused_owners(client):
     assert baseline(client, 4, 350)["resumed"]["recipient_discord_id"] == did(2)
     assert bot(client, 1).json()["my_water_state"] == "suspended"
     assert web(client, 2).json()["my_water_state"] == "idle"
+
+
+def test_session_uid_is_authoritative(client):
+    def switch(**claims):
+        token = sign_session(dict(exp=int(time()) + 600, **claims), "web-key")
+        return client.post(WEB+"switch", headers={"Cookie": f"{SESSION_COOKIE}={token}"},
+                           json=command(0))
+
+    assert switch(did=did(1)).status_code == 401
+    assert switch(uid="invalid", did=did(1)).status_code == 401
+    assert switch(uid=str(uuid4()), did=did(1)).status_code == 403
+    result = switch(uid="00000000-0000-4000-8000-000000000002", did=did(1))
+    assert result.json()["owner"] == "T2"
+    assert bot(client, 2).json()["is_mine"]
