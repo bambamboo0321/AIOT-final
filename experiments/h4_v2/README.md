@@ -57,3 +57,19 @@ node capture.cjs
 python3 build.py
 node verify.cjs
 ```
+
+## Worker 相容性驗證（2026-12-16）
+
+[逐項輸出](worker-results.txt) 使用 [Worker f186359](https://github.com/bambamboo0321/AIOT-final/tree/f186359caa0c9a5948b96cad1cb3340173655bd9/hardware/water_worker) 的同一套 12 個情境。FakeServer 通過 12/12，FastAPI TestClient 搭配暫存 PostgreSQL 通過 12/12。另跑 H4 自有測試 20/20 通過，1 項 Starlette／AnyIO 棄用警告。
+
+安裝本頁開頭的依賴後，在 repo 根目錄執行以下指令。若本機已有指定 commit，可略過 fetch。腳本從 Git 讀取固定版本到暫存目錄，無須切換分支。
+
+```sh
+git fetch origin feat/h4-water-worker
+.venv/bin/python -m experiments.h4_v2.worker_compat
+.venv/bin/python -m pytest -q experiments/h4_v2
+```
+
+第二輪只替換測試中的 FakeServer 建構方式，保留原 Worker 狀態機與斷言。Bridge 將 U1–U3 映射至 T1–T3，將事件代號換成 UUID，透過本機 API 執行切換及量測，再查詢紀錄與通知佇列。跨日、基準遺失、解除綁定由測試直接在暫存庫模擬。這些測試不驗證正式排程、網路、Discord 送達或 GPIO。
+
+**尚待對齊**　FakeServer 將差值四捨五入到小數兩位後檢查 10 g 下限，未設上限。H4 使用原始差值及 10–500 mL 閉區間。這 12 個情境未涵蓋上限與近門檻的小數差異。
