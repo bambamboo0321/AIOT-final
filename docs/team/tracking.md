@@ -1,0 +1,99 @@
+# 組員追蹤與審查（給負責「審查／追蹤進度」的 AI 對話與 pi）
+
+> 建立：2026-12-16｜由 `pi` 指定。本檔是追蹤工作的起點；**狀態以各人的 `docs/status/<帳號>.md` 與 GitHub PR 為準**，本檔只記錄已送出的要求與審查。
+
+## 1. 分工（AI 對話之間）
+
+| 對話 | 負責 | 不碰 |
+|---|---|---|
+| **組員追蹤**（讀本檔的你） | 審查 `pi-an`、`pi-57` 的 PR；追進度；草擬給組員的訊息；更新本檔 | 不部署、不改 Pi 正式環境、不改 n8n、不改 `backend/api` 正式程式 |
+| Web App／部署 | `frontend/web`、`backend/api/webapp.py`、`live.py`、Pi 部署（`deploy/web-app/`） | — |
+| P1-7 | AI Agent 測試、prompt、n8n workflow | — |
+
+## 2. 必讀
+
+| 文件 | 內容 |
+|---|---|
+| [`docs/team/README.md`](README.md)、[`onboarding.md`](onboarding.md) | 人員、帳號、規範 |
+| [`h4-decisions.md`](h4-decisions.md) | **H4 換人決議與 Worker API 介面**（以此為準） |
+| [`H3-pi-an.md`](H3-pi-an.md) 第 8 節 | Web App 需要 H3 交付的項目 |
+| `contracts/h4-session.md`（PR #5／#11 分支） | pi-57 的 API 規格 |
+| [`../../contracts/scale-live.md`](../../contracts/scale-live.md) | 即時重量（Worker → API）格式 |
+| [`../status/`](../status/README.md) | 三人狀態；開工前執行 `scripts/team-status.sh` |
+
+人員：`pi`（負責人）、`pi-an`（GitHub AngJeng，H3 食物秤＝硬體 B）、`pi-57`（GitHub wujin57／武晉宋，H4 換人 API）。硬體 A＝水秤（GPIO 5/6），硬體 B＝食物秤（GPIO 17/27，pi-an 只能用 17/27）。
+
+## 3. 已送出的要求（2026-12-16）
+
+### pi-57 — PR #11 審查（審查範圍 aea85cb、9843642、58ed0d6）
+
+| # | 要求 | 類別 | 狀態 |
+|---|---|---|---|
+| 1 | 差值 ≥ 10 g 才建紀錄，拿掉 500 上限 | 修改 | ✅ 12/16 `7a85e0a`：complete 與恢復都用原始差值 ≥ 10 g，`limits` 表移除 |
+| 2 | Sensor Key 錯誤回 403（原 401） | 修改 | ✅ 12/16 `7a85e0a`：五個 sensor 端點缺漏／空值／錯誤皆 403 |
+| 3 | 改用 PostgREST 呼叫 RPC（正式 api 只有 Supabase REST，沒有資料庫密碼） | 上線需要 | ✅ 12/16 `7b95da8`：`backend/api/h4_rpc.py` 經 db_request 呼叫 RPC（本機 75 項通過，PostgREST live 測試未跑） |
+| 4 | 附 migration（`database/migrations/`），只 GRANT RPC 需要的，不要 DELETE／TRUNCATE | 上線需要 | ✅ 12/16 `20261216_h4_sessions.sql`＋`database/h4-fields.md`，權限符合決定 g。待 pi 核對正式庫（amount_ml 型別／CHECK、sensor_event_id 索引；water_scale_01 已確認）、備份後執行 |
+| 5 | 「換成我」API：actor 由伺服器決定（app_users.id），寫進 `contracts/h4-session.md` | 上線需要 | ✅ 12/16 `9b5e01b`／`9cae5ba`：owner 回 {id=app_users.id, name}、Origin 比對 `WEBAPP_ORIGIN`（本機 62 項測試通過） |
+| 6 | 「秤現在是誰的」唯讀 RPC：輸入 device_id，回傳 owner app_users.id 與 session 狀態（Web App 即時重量卡片用） | 上線需要 | ✅ 12/16 `fc0aa66`：status 加 `device_id`（水／食物秤），唯讀交易、不鎖列 |
+
+12/16 pi 決定：#5 已合併（`bddd82d`）；#6／#7／#8 請 pi-57 關閉，有用部分依新規則重開；pi-57 已獲 Supabase Developer（遵守 Supabase 五條規則）；搬進 `backend/api` 由 pi-57 開 PR，部署由 pi 負責。`7b95da8` 審查通過；PR #11 因 `docs/status/pi-57.md` 衝突待 pi-57 解掉後合併。未接上：outbox 通知派送、`h4_tick` 排程、水秤 Worker 改呼叫新端點。
+
+#### pi-57 — 追加（12/16 送出，PR #11 留言）
+
+| # | 要求 | 狀態 |
+|---|---|---|
+| B0 | 放寬 migration 預檢，接受 `WHERE sensor_event_id IS NOT NULL` 部分唯一索引；解 `pi-57.md` 衝突 | ⬜ |
+| B1 | 正式版維持 Worker 5 個端點的路徑、回傳欄位、409 代碼與冪等 | ⬜ |
+| B2 | 換人通知＋10 分鐘提醒按鈕方案（outbox 派送、`custom_id`、取消呼叫的 API），開新 PR | ⬜ |
+| B3 | `h4_tick` 排程方式提案 | ⬜ |
+| B4 | Discord `/water today` 註冊，準備端對端測試 4 組 | ⬜ |
+| B5 | 依新規則處理 #6／#7／#8 | ⬜ |
+
+水秤 Worker：✅ 12/16 `97dce67`（`feat/h4-water-worker`）接 pi-57 五個端點，對 `7b95da8` 本機 API 端對端 7 情境通過；接感測器與部署待正式 API 上線（交接見 `hardware/water_worker/README.md`）。pi-57 `252feb2` 另以本機 PostgREST 驗證此 Worker 與 Discord 通知模擬。
+
+pi 自己進行中（不交代）：E5 報告加食物 AI 估算、刪 Groq food-eval 金鑰、記錄 pi-an Supabase 權限時間；`feat/food-ai-estimate` 已審（`176c389`，20 項測試通過）並合併進 main（PR #13）。
+
+不用做：食物秤事件（食物秤只共用綁定，見 `h4-decisions.md`「食物秤流程」）；不要動現行 `/internal/sensor/water-event-for-discord`。
+
+### pi-an — H3 待辦
+
+| # | 要求 | 狀態 |
+|---|---|---|
+| 0 | 登入 Web App（https://smartintake.bambamboo.xyz）完成註冊 | 🟡 12/16 回報 Discord `/water today` 已註冊；Web App 登入未明說 |
+| 1 | 決定 D3：歸零後多久算失敗；被換人時暫停或取消 | ✅ 12/16 pi 定案：改為「吃前記錄／吃後記錄」流程，取代 D3（`h4-decisions.md`「食物秤流程」），待通知 |
+| 2 | 讀 `contracts/h4-session.md` 與決議：開始秤之前先向 API 登記取得 session（會改 `food_scale.py`） | ⬜ 12/16 改內容：不登記事件；按「記錄」時後端確認登入者＝目前綁定者，取即時穩定讀值（`food-live`），待通知 |
+| 3 | 把 main 合併進 `feat/h3-second-scale`，unittest 全過 | ✅ 12/15 `cbbc64a`；12/16 本對話在 `cbbc64a` 實跑 31 個 unittest 通過（之後 main 有新 commit，PR 仍無衝突） |
+| 4 | pi-57 API 出來後接上：開始秤 → 登記 → 完成 → 送出 | ⬜ 12/16 改為：接 pi-57 的綁定查詢 → 吃前記錄 → 吃後記錄 → 標記食物；等 pi-57 正式 API |
+| 5 | Web App 飲食頁需要：食品資料庫、食物紀錄、即時淨重（`H3-pi-an.md` §8、`scale-live.md` kind=food） | 🟡 12/16 食品資料庫建表 SQL＋匯入腳本（2,213 種）與 `contracts/food.md` 只在本機，尚未 push；Supabase Developer 權限已給，將以 PR 送審 |
+| 6 | E1 食物秤精度：4–5 個已知重量，每個 5 次，MAE／RMSE／最大誤差，原始資料 `/srv/smartintake/shared/h3/` | 🟡 12/16 腳本完成（本機分支，未 push），未實測：缺以其他可信秤確認過的參考物品 |
+| 7 | 校正砝碼 233.5 g 或 233.7 g，實測確認 | ✅ 12/16 pi：差 0.2 g 在可接受的 1 g 內，不需再確認（E1 仍要量，參考物可用砝碼與硬幣） |
+
+
+#### pi-an — 食物 AI 估算（12/16 送出，PR #5 留言；來源：P1-7／食物估算對話）
+
+| # | 要求 | 狀態 |
+|---|---|---|
+| A1 | 接 `feat/food-ai-estimate` 的 `nutrition_estimate.py`，只在資料庫查不到時用 | ⬜ |
+| A2 | 估算前選「生／熟／乾燥」接在名稱後 | ⬜ |
+| A3 | `needs_review` 為 True → 可編輯欄位、確認後才存；high 也標示並可撤銷 | ⬜ |
+| A4 | `nutrition_source` 三種＋AI 估算的 model／prompt_version／estimated_at／response_sha256；快取表 `food_ai_estimates`（migration PR） | ⬜ |
+| A5 | Groq 金鑰不進程式／GitHub，由 pi 放 Pi secrets | ⬜ |
+| A6 | 酒類走手動輸入 | ⬜ |
+
+PR #2（H3）已看過：GPIO guard 擋 5/6、測試完整 👍。
+12/16 已合併 PR #2 進 main（`4bf6e33`）；合併前在 `cbbc64a`＋最新 main 本機實跑 31 個 unittest 通過。
+
+## 4. 審查原則
+
+- 標明審查的 commit（短 SHA＋時間）；只讀程式時要寫「未實際執行測試」。
+- 對照 `h4-decisions.md`、contracts；與決議不一致就列出，不自行改決議。
+- 不要求、也不接受把 Key／Token／密碼貼進 PR 或聊天。
+- 寫給組員的訊息：不寫日期時程，依優先順序列出，「做完一項就推上來」。
+- 每次審查或組員回報後，更新本檔第 3 節的狀態欄（✅／🟡／⬜）並註明日期。
+
+### 審查流程（pi 同意，2026-12-16）
+
+1. 收到組員新 commit 或回報 → 審查（標明 commit、有沒有實際跑測試）。
+2. 回報給 `pi` 分兩段：先列「可以直接決定或建議的」，「需要討論的」放最後。
+3. 討論有結果 → 更新本檔第 3 節狀態，需要時草擬給組員的訊息。
+4. `pi` 看過內容後才 commit／push；GitHub 留言同樣先給 `pi` 確認。討論結果即視為確認，不再重複詢問。

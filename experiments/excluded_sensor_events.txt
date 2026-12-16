@@ -1,0 +1,5 @@
+# SmartIntake — 實驗資料排除清單（模擬／測試產生的感測事件）
+# 整理 E1、E2 或任何飲水統計時，water_records.sensor_event_id 在此清單中的紀錄一律排除。
+# 格式：sensor_event_id<TAB>日期<TAB>來源<TAB>說明
+# 新增方式：跑完 backend/api/scripts/simulate_cup.py 後，把 scripts/.simulated_events 的新 ID 補進來。
+88cc2df0-fc43-49ce-b271-646613bbe0c8	2026-12-15	simulate_cup.py drink	180 ml，Web App 測試時誤按確認；已改為 rejected（見 README）

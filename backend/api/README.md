@@ -39,6 +39,7 @@
 | POST | `/internal/sensor/water-event` | Sensor Key | Sensor Worker 上傳飲水事件 |
 | POST | `/internal/discord/water/pending` | Internal Key | 待確認的飲水事件 |
 | POST | `/internal/discord/water/resolve` | Internal Key | 確認／拒絕飲水事件 |
+| POST | `/internal/scales/live` | Sensor Key | Worker 推送即時讀值（只存記憶體，不寫資料庫） |
 | POST | `/internal/sensor/water-event-for-discord` | Sensor Key | 感測事件進入 Discord 確認流程 |
 | POST | `/internal/discord/water/statistics` | Internal Key | 30 天內 confirmed 紀錄統計（P1-6 Agent Tool） |
 
@@ -58,6 +59,7 @@
 | POST | `/app/api/water/pending/{id}` | `{"action": "confirm"\|"reject"}`（沿用 `discord_water_resolve`） |
 | GET | `/app/api/profile` | 身高、體重、目前飲水目標、依體重的建議範圍 |
 | POST | `/app/api/ai/ask` | `{"question"}` → 轉呼叫 n8n P1-6 Agent（`discord_user_id` 取自 Session）；每人 5 秒 1 次、10 分鐘 20 次；未設定 `N8N_AGENT_WEBHOOK_URL` 時回 503 |
+| GET | `/app/api/scales`、`/app/api/scales/live`（SSE） | 秤的即時讀值，只顯示（`live.py`，[`contracts/scale-live.md`](../../contracts/scale-live.md)） |
 | PUT | `/app/api/profile` | 更新身高／體重（`app_users`），飲水目標寫入今天的 `daily_goals`（upsert） |
 
 **飲水目標規則（2026-12-15）**：取 `goal_date <= 今天` 最近的一筆（設定後一直沿用到下次修改）；沒有設定時為 1500。`/internal/discord/water/today` 也改用同一規則（`get_current_water_goal`），部署後 Discord 與 Web App 顯示一致。

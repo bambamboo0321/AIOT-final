@@ -46,3 +46,5 @@ export const saveProfile = (data) =>
 export const LOGIN_URL = `${BASE}/auth/login`;
 export const askAI = (question) =>
   request("/ai/ask", { method: "POST", body: JSON.stringify({ question }) });
+export const getScales = () => request("/scales");
+export const SCALES_STREAM_URL = `${BASE}/scales/live`;
