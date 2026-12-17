@@ -154,7 +154,7 @@ def build_request(model, effort, image_b64, mime, prompt=PROMPT_V1):
         ],
         "response_format": {"type": "json_object"},
         "temperature": 0,
-        "max_completion_tokens": 1024,
+        "max_completion_tokens": 2048,   # room for reasoning tokens (@default)
     }
     if effort:
         payload["reasoning_effort"] = effort
