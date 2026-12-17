@@ -70,6 +70,7 @@ export function TagSheet({ record, onClose, onSaved, onAuthLost }) {
   const [name, setName] = useState("");
   const [per100, setPer100] = useState({});
   const [busy, setBusy] = useState(false);
+  const [photoBusy, setPhotoBusy] = useState(false); // only the photo request, so a text search keeps the label
   const [message, setMessage] = useState("");
   const [photoOptions, setPhotoOptions] = useState(null); // candidates from a photo, never auto-picked
   const fileRef = useRef(null);
@@ -93,12 +94,12 @@ export function TagSheet({ record, onClose, onSaved, onAuthLost }) {
     const file = e.target.files?.[0];
     e.target.value = "";
     if (!file) return;
-    setBusy(true); setMessage(""); setPhotoOptions(null);
+    setBusy(true); setPhotoBusy(true); setMessage(""); setPhotoOptions(null);
     try {
       const res = await photoCandidates(await preparePhoto(file));
       if (!res.is_food || res.candidates.length === 0) setMessage("照片裡看不出食物，請改用文字搜尋。");
       else setPhotoOptions(res.candidates);
-    } catch (err) { fail(err); } finally { setBusy(false); }
+    } catch (err) { fail(err); } finally { setBusy(false); setPhotoBusy(false); }
   }
 
   // The user taps a candidate: its name and state fill the search; nothing is saved yet.
@@ -142,7 +143,7 @@ export function TagSheet({ record, onClose, onSaved, onAuthLost }) {
           </form>
           <input ref={fileRef} type="file" accept="image/*" capture="environment" hidden onChange={doPhoto} />
           <button className="btn btn-light" disabled={busy} onClick={() => fileRef.current?.click()}>
-            {busy && !results ? "辨識中…" : "拍照辨識"}
+            {photoBusy ? "辨識中…" : "拍照辨識"}
           </button>
           {photoOptions && (
             <div className="stack-10">
