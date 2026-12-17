@@ -43,7 +43,7 @@
 | # | 要求 | 狀態 |
 |---|---|---|
 | B0 | 放寬 migration 預檢，接受 `WHERE sensor_event_id IS NOT NULL` 部分唯一索引；解 `pi-57.md` 衝突 | ✅ 12/16 `5e4d2e8`／`bfa39c7`，本機 102 項通過；PR #11 已合併 |
-| B1 | 正式版維持 Worker 5 個端點的路徑、回傳欄位、409 代碼與冪等 | ⬜ |
+| B1 | 正式版維持 Worker 5 個端點的路徑、回傳欄位、409 代碼與冪等 | ✅ 12/17 正式版照介面上線，Worker 端對端通過 |
 | B2 | 換人通知＋10 分鐘提醒按鈕方案（outbox 派送、`custom_id`、取消呼叫的 API），開新 PR | ✅ 12/16 PR #18 合併並上線 |
 | B3 | `h4_tick` 排程方式提案 | ✅ 12/16 PR #18／#29 tick timer 上線 |
 | B4 | Discord `/water today` 註冊，準備端對端測試 4 組 | ⬜ |
@@ -63,11 +63,11 @@ pi 自己進行中（不交代）：E5 報告加食物 AI 估算、刪 Groq food
 |---|---|---|
 | 0 | 登入 Web App（https://smartintake.bambamboo.xyz）完成註冊 | 🟡 12/16 回報 Discord `/water today` 已註冊；Web App 登入未明說 |
 | 1 | 決定 D3：歸零後多久算失敗；被換人時暫停或取消 | ✅ 12/16 pi 定案：改為「吃前記錄／吃後記錄」流程，取代 D3（`h4-decisions.md`「食物秤流程」），待通知 |
-| 2 | 讀 `contracts/h4-session.md` 與決議：開始秤之前先向 API 登記取得 session（會改 `food_scale.py`） | ⬜ 12/16 改內容：不登記事件；按「記錄」時後端確認登入者＝目前綁定者，取即時穩定讀值（`food-live`），待通知 |
+| 2 | 讀 `contracts/h4-session.md` 與決議：開始秤之前先向 API 登記取得 session（會改 `food_scale.py`） | ✅ 改由後端擷取（#17／#25） |
 | 3 | 把 main 合併進 `feat/h3-second-scale`，unittest 全過 | ✅ 12/15 `cbbc64a`；12/16 本對話在 `cbbc64a` 實跑 31 個 unittest 通過（之後 main 有新 commit，PR 仍無衝突） |
-| 4 | pi-57 API 出來後接上：開始秤 → 登記 → 完成 → 送出 | ⬜ 12/16 改為：接 pi-57 的綁定查詢 → 吃前記錄 → 吃後記錄 → 標記食物；等 pi-57 正式 API |
-| 5 | Web App 飲食頁需要：食品資料庫、食物紀錄、即時淨重（`H3-pi-an.md` §8、`scale-live.md` kind=food） | 🟡 12/16 食品資料庫建表 SQL＋匯入腳本（2,213 種）與 `contracts/food.md` 只在本機，尚未 push；Supabase Developer 權限已給，將以 PR 送審 |
-| 6 | E1 食物秤精度：4–5 個已知重量，每個 5 次，MAE／RMSE／最大誤差，原始資料 `/srv/smartintake/shared/h3/` | 🟡 12/16 腳本完成（本機分支，未 push），未實測：缺以其他可信秤確認過的參考物品 |
+| 4 | pi-57 API 出來後接上：開始秤 → 登記 → 完成 → 送出 | ✅ #25／#27 上線 |
+| 5 | Web App 飲食頁需要：食品資料庫、食物紀錄、即時淨重（`H3-pi-an.md` §8、`scale-live.md` kind=food） | ✅ #23／#25／#27／#30 上線 |
+| 6 | E1 食物秤精度：4–5 個已知重量，每個 5 次，MAE／RMSE／最大誤差，原始資料 `/srv/smartintake/shared/h3/` | 🟡 12/17 最低版 #56（n=8，MAE 0.10 g）；完整版未做 |
 | 7 | 校正砝碼 233.5 g 或 233.7 g，實測確認 | ✅ 12/16 pi：差 0.2 g 在可接受的 1 g 內，不需再確認（E1 仍要量，參考物可用砝碼與硬幣） |
 
 
@@ -75,12 +75,12 @@ pi 自己進行中（不交代）：E5 報告加食物 AI 估算、刪 Groq food
 
 | # | 要求 | 狀態 |
 |---|---|---|
-| A1 | 接 `feat/food-ai-estimate` 的 `nutrition_estimate.py`，只在資料庫查不到時用 | ⬜ |
-| A2 | 估算前選「生／熟／乾燥」接在名稱後 | ⬜ |
-| A3 | `needs_review` 為 True → 可編輯欄位、確認後才存；high 也標示並可撤銷 | ⬜ |
-| A4 | `nutrition_source` 三種＋AI 估算的 model／prompt_version／estimated_at／response_sha256；快取表 `food_ai_estimates`（migration PR） | ⬜ |
-| A5 | Groq 金鑰不進程式／GitHub，由 pi 放 Pi secrets | ⬜ |
-| A6 | 酒類走手動輸入 | ⬜ |
+| A1 | 接 `feat/food-ai-estimate` 的 `nutrition_estimate.py`，只在資料庫查不到時用 | ✅ #27 |
+| A2 | 估算前選「生／熟／乾燥」接在名稱後 | ✅ #27 |
+| A3 | `needs_review` 為 True → 可編輯欄位、確認後才存；high 也標示並可撤銷 | ✅ #27 |
+| A4 | `nutrition_source` 三種＋AI 估算的 model／prompt_version／estimated_at／response_sha256；快取表 `food_ai_estimates`（migration PR） | ✅ #23／#27 |
+| A5 | Groq 金鑰不進程式／GitHub，由 pi 放 Pi secrets | ✅ Pi secrets |
+| A6 | 酒類走手動輸入 | ✅ #27 |
 
 12/16 PR #14 `food_catalog`（2,213 筆）已在 Supabase 建立並合併；待：`contracts/food.md` 依食物秤流程開 PR、舊 4 表 anon／authenticated 權限收回 PR。
 
