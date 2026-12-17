@@ -4,7 +4,7 @@ import ScaleOwner from "../ScaleOwner.jsx";
 import useLiveScales from "../useLiveScales.js";
 import { CompleteSheet, TagSheet } from "../FoodSheets.jsx";
 import {
-  BASIS, SOURCE, cancelRecord, errorText, getFoodToday, recordAfter, recordBefore,
+  BASIS, SOURCE, cancelRecord, errorText, getFoodToday, recordAfter, recordBefore, untagFood,
 } from "../foodApi.js";
 import { timeLabel } from "../format.js";
 
@@ -49,6 +49,21 @@ export default function Food({ onAuthLost }) {
     if (window.confirm(`刪除 ${timeLabel(r.before_at)} 這筆紀錄？（記錯了才刪）`)) act(() => cancelRecord(r.id));
   };
 
+  const untag = (r) => {
+    if (window.confirm(`取消「${r.food?.name || "這筆"}」的標記？熱量會改成未標記。`)) {
+      act(() => untagFood(r.id), { done: () => "已取消標記。" });
+    }
+  };
+
+  // web-food-ui.md 2.1: only the bound user can record, and only on a stable live reading.
+  const isOwner = Boolean(food?.owner_is_me);
+  const scaleReady = Boolean(food?.online && food.weight_g !== null);
+  const canRecord = isOwner && scaleReady && Boolean(food?.stable);
+  const blockReason = !food || !food.online ? "食物秤離線，暫時不能記錄。"
+    : !isOwner ? `目前是${food.owner_name ? `「${food.owner_name}」` : "沒有人"}在用秤，先按上方「換成我」才能記錄。`
+    : !food.stable ? "等待讀值穩定…"
+    : null;
+
   const open = today?.open || [];
   const incomplete = today?.incomplete || [];
   const untaggedIds = new Set((today?.untagged || []).map((r) => r.id));
@@ -70,11 +85,13 @@ export default function Food({ onAuthLost }) {
           {food?.online && food.weight_g !== null ? Math.round(food.weight_g) : "—"} <span className="unit">g</span>
           {food?.online && food.stable && <span className="dot-stable" title="讀值穩定" />}
         </div>
-        <button className="btn btn-dark btn-lg" disabled={busy}
+        <button className="btn btn-dark btn-lg" disabled={busy || !canRecord}
           onClick={() => act(recordBefore, { tagAfter: true, done: (r) => `已記錄吃前 ${g(r.before_g)}。` })}>
           記錄吃前重量
         </button>
-        <div className="muted tiny">食物連容器放上秤、數字穩定後再按。重量由系統讀取秤上的穩定值，不用自己輸入。</div>
+        {blockReason
+          ? <div className="small notice warn">{blockReason}</div>
+          : <div className="muted tiny">食物連容器放上秤、數字穩定後再按。重量由系統讀取秤上的穩定值，不用自己輸入。</div>}
         {message && <div className={`small notice ${message.ok ? "ok-box" : "warn"}`}>{message.text}</div>}
       </section>
 
@@ -88,12 +105,13 @@ export default function Food({ onAuthLost }) {
                 <div className="muted tiny">{timeLabel(r.before_at)} 吃前 {g(r.before_g)}・{timeLabel(r.deadline_at)} 前要記吃完</div>
               </div>
               <div className="col gap-4">
-                <button className="btn btn-dark btn-sm" disabled={busy}
+                <button className="btn btn-dark btn-sm" disabled={busy || !canRecord} title={blockReason || undefined}
                   onClick={() => act(() => recordAfter(r.id), { done: (x) => `吃掉 ${g(x.eaten_g)}${kcal(x) !== null ? `・約 ${kcal(x)} kcal` : ""}。` })}>
                   記錄吃完
                 </button>
                 <div className="row gap-8">
                   {!r.food && <button className="link-btn tiny" onClick={() => setTagging(r)}>標記</button>}
+                  {r.food && <button className="link-btn tiny" disabled={busy} onClick={() => untag(r)}>取消標記</button>}
                   <button className="link-btn tiny" onClick={() => remove(r)}>刪除</button>
                 </div>
               </div>
@@ -115,6 +133,7 @@ export default function Food({ onAuthLost }) {
               </div>
               <div className="row gap-8">
                 <button className="btn btn-light btn-sm" onClick={() => setCompleting(r)}>補記</button>
+                {r.food && <button className="link-btn tiny" disabled={busy} onClick={() => untag(r)}>取消標記</button>}
                 <button className="link-btn tiny" onClick={() => remove(r)}>刪除</button>
               </div>
             </div>
@@ -146,6 +165,7 @@ export default function Food({ onAuthLost }) {
             <div className="row gap-8">
               {untaggedIds.has(r.id) && <button className="btn btn-light btn-sm" onClick={() => setTagging(r)}>標記</button>}
               {!untaggedIds.has(r.id) && <button className="link-btn tiny" onClick={() => setTagging(r)}>改</button>}
+              {r.food && <button className="link-btn tiny" disabled={busy} onClick={() => untag(r)}>取消標記</button>}
               <button className="link-btn tiny" onClick={() => remove(r)}>刪除</button>
             </div>
           </div>
