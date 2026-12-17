@@ -1,7 +1,8 @@
 """Download candidate food photos from Wikimedia Commons with their licenses.
 
-Run on a computer with internet (stdlib only):
+Run on a computer with internet (stdlib only), then shrink on macOS:
     python3 fetch_commons.py --plan photo_plan.csv --out candidates --per-food 2
+    sips -Z 1024 candidates/*.jpg candidates/*.png
 
 For each row of the plan, searches Commons files, keeps only freely licensed
 JPEG/PNG (CC0, public domain, CC BY, CC BY-SA), skips files whose categories
@@ -16,6 +17,7 @@ import html
 import json
 import re
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
@@ -26,21 +28,39 @@ FREE = re.compile(r"^(cc0|public domain|pd\b|cc by(-sa)?( \d(\.\d)?)?\b)", re.I)
 PEOPLE = re.compile(r"people|person|portrait|women|men\b|children|girls|boys|selfie|faces", re.I)
 
 
+def fetch(url, timeout=60):
+    """GET with backoff: Commons answers 429/503 when asked too fast."""
+    for wait in (0, 3, 8, 20, 40):
+        if wait:
+            time.sleep(wait)
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": UA})
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                return resp.read()
+        except urllib.error.HTTPError as exc:
+            if exc.code not in (429, 500, 502, 503, 504):
+                raise
+            last = exc
+        except (urllib.error.URLError, TimeoutError) as exc:
+            last = exc
+    raise last
+
+
 def get(params):
     url = API + "?" + urllib.parse.urlencode({**params, "format": "json", "formatversion": "2"})
-    req = urllib.request.Request(url, headers={"User-Agent": UA})
-    with urllib.request.urlopen(req, timeout=30) as resp:
-        return json.load(resp)
+    return json.loads(fetch(url, timeout=30))
 
 
 def strip(text):
     return html.unescape(re.sub(r"<[^>]+>", "", text or "")).strip()
 
 
-def candidates(term, limit=25):
+def candidates(term, limit=40):
+    # 960 px is one of Commons' standard thumbnail widths (cached, not rate-limited
+    # like arbitrary sizes); resize to <= 1024 px on the long edge afterwards.
     data = get({"action": "query", "generator": "search", "gsrsearch": f"{term} filetype:bitmap",
                 "gsrnamespace": 6, "gsrlimit": limit, "prop": "imageinfo",
-                "iiprop": "url|mime|size|extmetadata", "iiurlwidth": 1024, "iiurlheight": 1024,
+                "iiprop": "url|mime|size|extmetadata", "iiurlwidth": 960,
                 "iiextmetadatafilter": "LicenseShortName|LicenseUrl|Artist|Categories"})
     pages = sorted(data.get("query", {}).get("pages", []), key=lambda p: p.get("index", 0))
     for p in pages:
@@ -68,21 +88,26 @@ def main():
     out.mkdir(exist_ok=True)
     rows = []
     for item in csv.DictReader(open(args.plan, encoding="utf-8")):
-        got = 0
-        try:
-            for c in candidates(item["search"]):
-                ext = ".png" if c["thumb"].lower().endswith(".png") else ".jpg"
-                name = f"{item['id']}-{got + 1}{ext}"
-                req = urllib.request.Request(c["thumb"], headers={"User-Agent": UA})
-                with urllib.request.urlopen(req, timeout=60) as resp:
-                    (out / name).write_bytes(resp.read())
-                rows.append({"candidate": name, "id": item["id"], "food": item["food"], **c})
-                got += 1
-                time.sleep(0.5)
-                if got >= args.per_food:
-                    break
-        except Exception as exc:
-            print(f"{item['id']} {item['food']}: error {exc}")
+        got, seen = 0, set()
+        for term in (item["search"], item["food"]):          # English first, then Chinese
+            if got >= args.per_food:
+                break
+            try:
+                for c in candidates(term):
+                    if c["title"] in seen:
+                        continue
+                    seen.add(c["title"])
+                    ext = ".png" if c["thumb"].lower().endswith(".png") else ".jpg"
+                    name = f"{item['id']}-{got + 1}{ext}"
+                    (out / name).write_bytes(fetch(c["thumb"]))
+                    rows.append({"candidate": name, "id": item["id"], "food": item["food"], **c})
+                    got += 1
+                    time.sleep(1.5)
+                    if got >= args.per_food:
+                        break
+            except Exception as exc:
+                print(f"{item['id']} {item['food']}: error {exc}")
+            time.sleep(1.5)
         print(f"{item['id']} {item['food']}: {got}")
     with open(out / "sources.csv", "w", newline="", encoding="utf-8") as fh:
         w = csv.DictWriter(fh, fieldnames=["candidate", "id", "food", "title", "page", "license",
