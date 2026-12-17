@@ -25,7 +25,7 @@ from pathlib import Path
 API = "https://commons.wikimedia.org/w/api.php"
 UA = "SmartIntake-food-photo-eval/1.0 (university AIoT project; https://github.com/bambamboo0321/AIOT-final)"
 FREE = re.compile(r"^(cc0|public domain|pd\b|cc by(-sa)?( \d(\.\d)?)?\b)", re.I)
-PEOPLE = re.compile(r"people|person|portrait|women|men\b|children|girls|boys|selfie|faces", re.I)
+PEOPLE = re.compile(r"\b(people|persons?|portraits?|women|men|children|girls|boys|selfies?|faces)\b", re.I)
 
 
 def fetch(url, timeout=60):
@@ -83,13 +83,17 @@ def main():
     ap.add_argument("--plan", default="photo_plan.csv")
     ap.add_argument("--out", default="candidates")
     ap.add_argument("--per-food", type=int, default=2)
+    ap.add_argument("--ids", help="only these plan ids, comma separated")
     args = ap.parse_args()
     out = Path(args.out)
     out.mkdir(exist_ok=True)
     rows = []
+    only = set(args.ids.split(",")) if args.ids else None
     for item in csv.DictReader(open(args.plan, encoding="utf-8")):
+        if only and item["id"] not in only:
+            continue
         got, seen = 0, set()
-        for term in (item["search"], item["food"]):          # English first, then Chinese
+        for term in [t for t in item["search"].split("|") if t] + [item["food"]]:   # alternatives, then Chinese
             if got >= args.per_food:
                 break
             try:
