@@ -21,9 +21,11 @@ hardware/
 │   ├── food_scale.py     食物秤流程：Tare → 放食物 → 穩定淨重
 │   ├── live.py           即時重量推送：EMPTY／SETTLING／LOADED、查 H4 綁定版本、POST /internal/scales/live
 │   ├── gpio_guard.py     執行前以 gpioinfo 確認腳位未被佔用
+│   ├── accuracy.py       E1 精度測試：MAE、RMSE、最大誤差
 │   └── simulated.py      模擬 HX711（測試與無硬體時使用）
 ├── scripts/food_scale_cli.py   互動式食物秤
 ├── scripts/food_scale_live.py  即時重量推送給 FastAPI（Web App 秤卡片）
+├── scripts/food_scale_accuracy.py   E1 精度測試（互動式）
 ├── config/food_scale.example.json
 └── tests/                      unittest，不需要硬體
 ```
@@ -86,6 +88,24 @@ python3 hardware/scripts/food_scale_live.py \
 - 常駐執行（systemd 等）由 `pi` 決定，目前只手動執行測試。
 - 正式 API 的綁定查詢目前只接受 `water_scale_01`，查 `food_scale_01` 回 403，所以 `binding_version` 會是 `null`。兩台秤共用同一個綁定，可暫時加 `--binding-device-id water_scale_01`，或請 `pi-57` 開放 `food_scale_01`。
 - 空秤讀到約 −6.5 g，表示校正後零點有偏移。吃前－吃後相減不受影響，但「秤上沒東西」的判斷與畫面顯示會受影響；需要重新量零點（只更新 offset）。
+
+## E1 精度測試
+
+每個參考物品重複量 N 次（預設 5）：每次先量空秤、再放物品，量得 = 放物品 − 空秤。結束時列出每個物品與全部的 MAE、RMSE、最大誤差、偏差。
+
+```bash
+python3 hardware/scripts/food_scale_accuracy.py \
+  --calibration ~/h3-hardware-b/config/food_scale_calibration.json \
+  --output-dir /srv/smartintake/shared/h3 \
+  --item "物品A=123.4@另一台秤 0.1 g" --item "物品B=…@…"
+```
+
+- 參考重量必須來自可信的來源（另一台可信的秤、標準砝碼），用 `@來源` 記下來。用這台秤自己量的值當參考沒有意義。
+- 不給 `--item` 時會逐一詢問。量完一次可以輸入 `r` 重做（例如碰到秤），重做的資料保留在原始檔，標 `accepted=false`，不計入結果。
+- 每量完一次就寫檔，中途按 `q` 或 Ctrl+C 結束，已量的資料不會遺失。
+- 輸出：`accuracy_<時間>.jsonl`（每次量測，含原始 counts 與被剔除的樣本）、`.csv`（表格）、`_summary.json`（結果＋校正檔路徑與 SHA-256）。
+- `net` 是每次扣掉空秤後的誤差（與食物秤歸零流程相同）；`abs` 只用校正檔的 offset，包含零點漂移。
+- 無硬體：`python3 hardware/scripts/food_scale_accuracy.py --simulate --item A=100 --item B=250`
 
 ## 參數（皆可設定，預設值未經硬體 B 驗證）
 
