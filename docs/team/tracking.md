@@ -102,14 +102,14 @@ pi 自己進行中（不交代）：E5 報告加食物 AI 估算、刪 Groq food
 | 誰 | # | 要求 | 狀態 |
 |---|---|---|---|
 | pi-57 | C1 | B4 Discord `/water today` 註冊 | 🟡 12/17 #34 演練與驗收清單已合併 |
-| pi-57 | C2 | 更新 `experiments/E3-field.md` 為現行規則（食物吃前／吃後、D3、`/switch-user`、三人成員） | ⬜ |
-| pi-57 | C3 | E3 計算腳本（錯歸率、切換成功率、延遲、缺失／重複／越權） | ⬜ |
-| pi-57 | C4 | `experiments/E4.md` 實驗設計與記錄表 | ⬜ |
+| pi-57 | C2 | 更新 `experiments/E3-field.md` 為現行規則（食物吃前／吃後、D3、`/switch-user`、三人成員） | ✅ 12/17 #32 |
+| pi-57 | C3 | E3 計算腳本（錯歸率、切換成功率、延遲、缺失／重複／越權） | ✅ 12/17 #32 |
+| pi-57 | C4 | `experiments/E4.md` 實驗設計與記錄表 | ✅ 12/17 #40 |
 | pi-57 | C5 | 報告素材 `docs/report/h4.md` | ⬜ |
 | pi-an | D1 | `experiments/E2.md`＋Precision／Recall／F1 腳本 | ✅ 12/17 #35 |
 | pi-an | D2 | 食物實機測試清單（food.md F-01…） | ✅ 12/17 #36 |
 | pi-an | D3 | 報告素材 `docs/report/h3.md` | ✅ 12/17 #37 |
-| pi-an | D4 | 飲食頁拍照辨識（qwen3.8、photo-v2、3 候選需點選；實拍 10–20 張再驗證） | ⬜ 12/17 送出 |
+| pi-an | D4 | 飲食頁拍照辨識（qwen3.8、photo-v2、3 候選需點選；實拍 10–20 張再驗證） | 🟡 12/17 #41 後端、#42 前端已合併，待部署；待 `/ai-estimate` 頻率對齊、實拍驗證 |
 | pi | — | E5 30 案例（P1-7 對話）、簡報大綱與架構圖、影片腳本 | ⬜ |
 
 PR #2（H3）已看過：GPIO guard 擋 5/6、測試完整 👍。
