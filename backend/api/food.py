@@ -13,12 +13,14 @@ The browser never sends a user id, a weight or nutrients (food.md section 4).
 import math
 import os
 import time
+from collections import defaultdict, deque
 from datetime import datetime, timedelta
 from typing import Any, Literal, Optional
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse
+from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel, ConfigDict, Field
 
 try:  # run from backend/api (the container) or from the repo root (tests)
@@ -27,6 +29,10 @@ try:  # run from backend/api (the container) or from the repo root (tests)
 except ImportError:
     from backend.api.nutrition_estimate import (DEFAULT_MODEL, ENERGY_MAX, MACRO_MAX, PROMPT_VERSION,
                                                 EstimateRejected, estimate_per_100g, normalize_name)
+try:
+    import food_photo
+except ImportError:
+    from backend.api import food_photo
 
 DEVICE_ID = "food_scale_01"
 
@@ -37,6 +43,12 @@ DEFAULTS = {
     "FOOD_AFTER_DEADLINE_LOCAL": "04:00",
     "FOOD_PENDING_DAYS": 7,     # how far back GET /today lists incomplete records
     "FOOD_MAX_EATEN_G": 5000.0,  # manual eaten_g upper bound (same as nutrition_estimate.GRAMS_MAX)
+    # food.md 4.4b photo candidates; model and prompt are settings so a model swap needs no code change
+    "FOOD_PHOTO_MODEL": "qwen/qwen3.8-27b",
+    "FOOD_PHOTO_EFFORT": "none",
+    "FOOD_PHOTO_PROMPT_VERSION": "photo-v2",
+    "FOOD_PHOTO_MAX_BYTES": 4 * 1024 * 1024,
+    "FOOD_PHOTO_RATE_PER_MIN": 6,
 }
 
 # RPC error code -> HTTP status (food.md section 8)
@@ -100,6 +112,10 @@ def load_params(env=os.environ):
     hh, mm = p["FOOD_AFTER_DEADLINE_LOCAL"].split(":")
     if not (0 <= int(hh) <= 23 and 0 <= int(mm) <= 59):
         raise ValueError("FOOD_AFTER_DEADLINE_LOCAL must be HH:MM")
+    if p["FOOD_PHOTO_PROMPT_VERSION"] not in food_photo.PROMPTS:
+        raise ValueError("FOOD_PHOTO_PROMPT_VERSION is unknown")
+    if p["FOOD_PHOTO_MAX_BYTES"] < 1 or p["FOOD_PHOTO_RATE_PER_MIN"] < 1:
+        raise ValueError("Invalid FOOD_PHOTO_* parameter")
     if p["FOOD_READING_MAX_AGE_S"] <= 0 or p["FOOD_EMPTY_G"] <= 0 or p["FOOD_PENDING_DAYS"] < 1:
         raise ValueError("Invalid FOOD_* parameter")
     return p
@@ -167,7 +183,7 @@ def _reject(reason):
 
 def create_food_router(*, db_request, current_user, latest_reading, webapp_origin,
                        tz, params=None, clock=time.time, groq_api_key=None,
-                       estimate_transport=None, estimate_model=DEFAULT_MODEL):
+                       estimate_transport=None, estimate_model=DEFAULT_MODEL, photo_transport=None):
     """latest_reading(device_id) -> the live.py entry (weight_g, stable, binding_version,
     received_at, kind) or None. clock must be the same clock live.py stamps received_at with.
     groq_api_key defaults to $GROQ_API_KEY; estimate_transport replaces the Groq call (tests)."""
@@ -356,6 +372,49 @@ def create_food_router(*, db_request, current_user, latest_reading, webapp_origi
                 "p_model": est.model, "p_prompt_version": est.prompt_version,
                 "p_sha256": est.response_sha256, "p_estimated_at": est.estimated_at})["estimate"]
         return estimate_view(row)
+
+    photo_hits = defaultdict(deque)  # uid -> request times in the last minute (per process)
+
+    @router.post("/photo-candidates")
+    async def photo_candidates(request: Request):
+        uid = uid_of(request, write=True)
+        now = clock()
+        hits = photo_hits[uid]
+        while hits and now - hits[0] >= 60:
+            hits.popleft()
+        if len(hits) >= p["FOOD_PHOTO_RATE_PER_MIN"]:
+            raise HTTPException(429, "RATE_LIMITED")
+        hits.append(now)
+        mime = request.headers.get("content-type", "").split(";")[0].strip().lower()
+        if mime not in food_photo.MIME_SIGNATURES:
+            raise HTTPException(415, "PHOTO_UNSUPPORTED")
+        limit = p["FOOD_PHOTO_MAX_BYTES"]
+        declared = request.headers.get("content-length", "")
+        if declared.isdigit() and int(declared) > limit:
+            raise HTTPException(413, "PHOTO_TOO_LARGE")
+        chunks, size = [], 0
+        async for chunk in request.stream():
+            size += len(chunk)
+            if size > limit:
+                raise HTTPException(413, "PHOTO_TOO_LARGE")
+            chunks.append(chunk)
+        image = b"".join(chunks)
+        if not image or not food_photo.MIME_SIGNATURES[mime](image):
+            raise HTTPException(415, "PHOTO_UNSUPPORTED")
+        api_key = groq_api_key or os.environ.get("GROQ_API_KEY")
+        if not api_key and photo_transport is None:
+            raise HTTPException(503, "ESTIMATE_UNAVAILABLE")
+        try:
+            is_food, candidates = await run_in_threadpool(
+                food_photo.identify, image, mime, api_key=api_key,
+                model=p["FOOD_PHOTO_MODEL"], effort=p["FOOD_PHOTO_EFFORT"],
+                prompt_version=p["FOOD_PHOTO_PROMPT_VERSION"], transport=photo_transport)
+        except food_photo.PhotoRejected as exc:
+            if exc.reason.startswith("UPSTREAM_"):
+                raise HTTPException(503, "ESTIMATE_UNAVAILABLE") from None
+            return JSONResponse({"detail": "PHOTO_REJECTED", "reason": exc.reason}, status_code=422)
+        return {"is_food": is_food, "candidates": candidates,
+                "model": p["FOOD_PHOTO_MODEL"], "prompt_version": p["FOOD_PHOTO_PROMPT_VERSION"]}
 
     @router.get("/container-types")
     def container_types(request: Request):
