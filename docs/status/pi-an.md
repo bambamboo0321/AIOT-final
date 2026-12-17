@@ -1,8 +1,8 @@
 # pi-an 狀態
 
-更新：2026-12-17 11:27
+更新：2026-12-17 11:40
 任務：H3 第二台食物秤（硬體 B）與食物紀錄
-Branch：目前沒有開著的 PR；`feat/h3-e1-accuracy` 只在本機，還沒 push
+Branch：`feat/e2-event-eval`（PR #35）、`docs/food-field-checklist`（PR #36）、`docs/report-h3`（PR #37），都在等 review；`feat/h3-e1-accuracy` 只在本機，還沒 push
 
 ## 完成
 
@@ -27,12 +27,17 @@ Branch：目前沒有開著的 PR；`feat/h3-e1-accuracy` 只在本機，還沒 
 
 ## 進行中
 
-- **12/17 `pi` 指派的不需硬體任務（`docs/team/tracking.md`，每項一個 PR）**：D1 `experiments/E2.md`＋飲水事件 Precision／Recall／F1 腳本；D2 食物實機測試清單（`food.md` F-01…）；D3 報告素材 `docs/report/h3.md`。
+- **12/17 `pi` 指派的不需硬體任務都已開 PR，等 review**：
+  - D1 **PR #35**：`experiments/E2.md`（方法 A／B／C、每人 20 次的操作清單〔計畫值〕、記錄表、匯出 SQL）＋`experiments/e2_events/eval_e2.py`（依時間一對一配對，輸出 P／R／F1、各類動作被記錄次數、量的 MAE、確認負擔）。8 個 unittest 用合成資料。**未實測**。
+  - D2 **PR #36**：`experiments/H3-food-field.md`，F-01～F-13 的實機步驟、預期畫面與資料庫結果。**未執行**。
+  - D3 **PR #37**：`docs/report/h3.md`，流程圖、TFDA 欄位對應、熱量驗算、AI 估算條件與誤差實驗摘要。沒有新量測，數字都附出處。
 - **到秤旁邊才能做**：零點檢查（空秤約 −6.9 g）、5 種容器重量、E1 實測（腳本在 `feat/h3-e1-accuracy`，本機 commit）、食物端對端測試。歸零與 E1 要先請 `pi` 暫停 `smartintake-food-live`（占 GPIO 17／27）。
 
 ## 卡住／需要誰幫忙
 
 - **`pi`**
+  - PR #35：方法 A 要的水秤原始重量紀錄有沒有保存？H4 飲水紀錄的時間用 `created_at` 還是 `returned_at`？次數與間隔可以嗎？
+  - PR #36：飲食頁沒有「取消標記」按鈕（`foodApi.js` 有 `untagFood` 但沒用到）。
   - #22、#23 已在正式庫套用（`pi` 查證）。`devices` 的 `food_scale_01` 列有沒有建立？沒有的話 `food_records.device_id` 是空值。
   - `/ai-estimate` 要不要加每人頻率限制（#27 沒有）；排程要不要定期呼叫 `food_expire`。
   - 正式推送用的 Sensor Key 和常駐服務歸 `pi` 管。
@@ -46,8 +51,8 @@ Branch：目前沒有開著的 PR；`feat/h3-e1-accuracy` 只在本機，還沒 
 
 ## 下一步
 
-1. D1 → D2 → D3（各一個 PR）。
-2. 到秤旁邊時：食物端對端測試（真的 PostgREST、Groq、食物秤），換人測試改成打真的 API。
+1. 等 #35、#36、#37 review，依意見修改。
+2. 到秤旁邊時：照 `experiments/H3-food-field.md` 做食物端對端測試（真的 PostgREST、Groq、食物秤），換人測試改成打真的 API。
 3. 食物秤重新歸零：空秤目前讀到約 −6.9 g（`pi` 也量到），只更新 offset，不動砝碼換算比例。常駐服務占用 GPIO 17／27，歸零和 E1 實測要先請 `pi` 暫停 `smartintake-food-live`，做完再請他重啟。
 4. 用校正砝碼和硬幣做 E1 精度實測，原始資料存到 `shared/h3/`，結果更新到本頁，並 push `feat/h3-e1-accuracy`。
 5. 實際量 5 種常用容器的重量，補記功能會用到（記在 `experiments/`）。
