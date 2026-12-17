@@ -92,6 +92,8 @@ pi 自己進行中（不交代）：E5 報告加食物 AI 估算、刪 Groq food
 
 12/16 #25（經 #28）、#27 已合併；`food_rpc`、`food_tagging`、`h4_notifications` 已在正式庫執行；食物 API 一＋二階段、飲食頁（#30）、H4 通知與 tick timer（#18／#29）已上線（`deploy/h4/README.md`）。#22 已查證套用。pi-57 #18（B2／B3）待解 Dockerfile 衝突。
 
+12/17 pi-57 #31（提醒授權強化、取消後重新取基準驗證）已合併，`h4_notification_guards` 已在正式庫執行；Receiver 待 app 對話重新部署。
+
 PR #2（H3）已看過：GPIO guard 擋 5/6、測試完整 👍。
 12/16 已合併 PR #2 進 main（`4bf6e33`）；合併前在 `cbbc64a`＋最新 main 本機實跑 31 個 unittest 通過。
 
