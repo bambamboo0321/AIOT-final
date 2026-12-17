@@ -26,7 +26,7 @@ Discord 驗簽後從本人身分映射 app_users.id，再驗場域成員，不�
 2. 偵測拿起時固定 event_id、device_id、owner、原 session_id/version、前重及起點。換人時 collecting → suspended，不使用下一人的任何讀值。多人可各自有暫停事件，均不擋換人。
 3. 正常放回或當日原主人換回後放回，核對當前版本、原 event_id、主人和穩定放杯訊號。原始 session 快照不變。取第一個穩定值為新基準。前重減放回重量大於零時按 1 g 約 1 mL 建唯一 pending，Discord 送原主人確認／拒絕。超出允許範圍回 out_of_range，實際門檻待 pi 確認。差值 ≤ 0 僅更新基準。所有感測紀錄均須本人確認。
 4. 拿起滿 10 分鐘未放回，發給本人「還在用嗎？」與「還在用／取消這次」。只提醒 collecting，首次到期提醒一次。還在用保留狀態，取消不建紀錄。按鈕核對 owner 及狀態，不反轉終態。
-5. 暫定以 Asia/Taipei 暫停日為界。午夜仍未恢復的 suspended 標 incomplete。排程與交易均檢查，避免遲到補寫。未暫停的 collecting 不因午夜或滿 10 分鐘作廢。
+5. 水秤日從 Asia/Taipei 04:00 起，到隔天 04:00 前為止。依 suspended_at 判定，台北時間減 4 小時再取日期。跨午夜可恢復。到下一個 04:00，事件查詢立即回 incomplete，狀態查詢隱藏該暫停事件。兩者均唯讀，由 h4_tick 或下一次換人、感測寫入落實日結。collecting 不因跨日或滿 10 分鐘作廢。
 6. 14:02 U1 拿起前 450 g。14:05 U2 接手並建立自己基準，通知 U1。15:10 U1 換回，通知 U2，放回 300 g，得到待確認 150 mL，新基準 300 g。
 
 ## 介面提案與邊界
@@ -39,13 +39,13 @@ Discord 驗簽後從本人身分映射 app_users.id，再驗場域成員，不�
 
 沿用 X-SmartIntake-Sensor-Key 加 device_id 白名單。Worker 每 5 秒 GET binding，若版本不同，捨棄舊版計算中的樣本，進入重新取基準。
 
-- 秤上有舊杯時先等杯子拿走。首次拿起僅移除舊杯，不送 start。之後第一個穩定放杯值送 baseline。
+- C6 讓 Worker 以 owner_id 比對個人基準。依 PR #52，穩定重量與本人上次基準相差 ≤ 2 g 時可直接建立基準，下一次拿起計入事件。缺少 owner_id、無本人基準或無法認回時，秤上有舊杯就先等杯子拿走。此時首次拿起僅移除舊杯，不送 start。之後第一個穩定放杯值送 baseline。
 - 換人時杯已離秤，直接等下一個穩定放杯值送 baseline。若有原主人暫停事件，同交易恢復計算。未取得基準前不得開始新事件。
 - start、complete、baseline 的重試保留原 ID、原時間及內容，按操作分開去重。相同請求返回原結果，即使後來已換人。重送回覆不代表當前綁定。不同內容重用 ID 回 409。時間戳使用含時區 ISO 8601。
 
 | Method / Path | 內容與回應 |
 |---|---|
-| GET /internal/sensor/devices/{device_id}/binding | state、session_id、session_version。 |
+| GET /internal/sensor/devices/{device_id}/binding | state、session_id、session_version、owner_id。兩秤共用目前綁定的 app_users.id（UUID），未綁定時 owner_id 與 session_id 均為 null，版本為 0。 |
 | POST /internal/sensor/events/start | event_id、device_id、event_type=drink_candidate、expected_session_id、expected_version、weight_before_g、observed_at。201 事件快照；409 UNBOUND／VERSION_CONFLICT。防呆：基準未取得回 409 NO_BASELINE。 |
 | POST /internal/sensor/events/{event_id}/complete | weight_after_g、observed_at。pending 帶 record_id、amount_ml、recipient_discord_id；suspended 不採用舊重量；no_record 帶 refill 或 out_of_range。已取消回 409 EVENT_CONFLICT，Worker 重新取基準，見[取消契約](h4-notifications.md#5-取消後放回杯子worker-8f6efaa)。 |
 | POST /internal/sensor/devices/{device_id}/baseline | request_id、expected_version、weight_g、observed_at。resumed 為 null，或含 event_id、record_id、amount_ml、recipient_discord_id 的物件。恢復無有效差值仍更新基準。 |
@@ -81,7 +81,7 @@ Worker 依回覆向原主人送確認私訊，依 record_id 去重；提醒依 e
 | H4-22 | 換人後新基準與 Tare | 立即換人，忽略不穩或舊版本樣本，新主人第一個穩定放杯值才可作基準。食物 Tare 等 D3 |
 | H4-23 | 暫停→恢復計算 | U1 450 g 拿起，換 U2 再換回，U1 放回 300 g。只建一筆 U1 pending 150 mL，新基準 300 g |
 | H4-24 | 差值 ≤ 0 | 分測 450→450 及 450→500 g，不建紀錄，新基準分別為 450 和 500 g |
-| H4-25 | 當天未恢復 | 午夜未恢復的 suspended 標 incomplete，次日換回或補送不可復活，無紀錄 |
-| H4-26 | 換人後第一次拿起不計 | 分測舊杯在秤上及已拿起。前者先移除舊杯且不建事件，後者直接等待放杯。首次穩定放杯作新基準或完成暫停事件，下一次拿起才可 start。 |
+| H4-25 | 當天未恢復 | 03:59:59 仍可恢復，04:00 前一水秤日的 suspended 標 incomplete，次日換回或補送不可復活，無紀錄 |
+| H4-26 | 換人後移除舊杯不計 | 分測舊杯在秤上及已拿起。前者先移除舊杯且不建事件，後者直接等待放杯。首次穩定放杯作新基準或完成暫停事件，下一次拿起才可 start。 |
 
 12/16–18 pi-57 資料表、RPC、API。12/17–19 pi 處理水秤 Worker 與通知，pi-an 對接食物秤。12/20 依 [實機 E3](../experiments/E3-field.md) 驗收；仍不穩定改以 Mock 與模擬展示。12/23 截止。

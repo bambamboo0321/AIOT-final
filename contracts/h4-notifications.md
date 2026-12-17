@@ -38,7 +38,7 @@
 - 沿用 #29 的 [timer](../deploy/h4/smartintake-h4-tick.timer) 與 [oneshot service](../deploy/h4/smartintake-h4-tick.service)。開機後 60 秒啟動，之後每 60 秒一輪，AccuracySec=5s，TimeoutStartSec=50。只使用這一組排程。
 - 服務在 /home/pi/smartintake/discord-receiver 執行 h4_dispatch.py，沿用 secrets/api.env 與 secrets/discord.env。每輪先 POST /internal/h4/tick，再從 /internal/h4/outbox/pending 取得最多 50 則通知，成功後逐筆 POST /internal/h4/outbox/ack。--dry-run 仍會讀取 API。
 - [增量 migration](../database/migrations/20261217_h4_notification_guards.sql) 接在 sessions、notifications 之後，只替換 pending 與 event_action 兩個函式。保留原有 event_cancel、event_continue 回執，僅 service_role 具應用端執行權。派送前過濾非成員及無效的 Discord ID。
-- 10 分鐘從 observed_at 起算，只針對 collecting。正常負載下可能多等一個週期。跨台北午夜只將未恢復的 suspended 標為 incomplete。停機後第一輪按資料庫時間補檢，不逐分鐘補跑。監控 service 失敗、未送通知積壓和最舊待送時間。停用 timer 後讓本輪結束，保留 outbox。
+- 10 分鐘從 observed_at 起算，只針對 collecting。正常負載下可能多等一個週期。水秤以 Asia/Taipei 04:00 為日界。跨午夜仍可恢復，下一個 04:00 起只將之前未恢復的 suspended 標為 incomplete。04:00 整才暫停的事件屬於新一天。停機後第一輪按資料庫時間補檢，不逐分鐘補跑。監控 service 失敗、未送通知積壓和最舊待送時間。停用 timer 後讓本輪結束，保留 outbox。
 - 每次發送使用 notice_key 經 SHA-256 後前 24 個十六進位字元作為 nonce，啟用 enforce_nonce，禁止訊息提及。Discord [Create Message](https://docs.discord.com/developers/resources/message#create-message) 只在近期去重。送出後 ACK 失敗仍保留待送，超過去重時間窗可能重送。此版沒有跨程序互斥鎖，不能保證恰好一次。拒收私訊、權限不足或持續失敗需人工排查，未自動棄置。
 - 按鈕採用已驗簽互動的本人 ID。檢查成員後，重送必須符合原本人、事件及動作。其他人回 403，不同內容重用互動 ID 回 409。新操作必須是已送達提醒、當前綁定及原 session 的 collecting 事件。尚未 ACK 或已換人時回 409。查詢後、送達前若發生切換，訊息可能晚到，按鈕仍會重新驗證。
 

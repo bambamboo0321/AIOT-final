@@ -29,6 +29,7 @@ def pg_db():
         conn.execute(LEGACY.read_text())
         conn.execute((MIGRATIONS / "20261216_h4_sessions.sql").read_text())
         conn.execute((MIGRATIONS / "20261216_h4_food_binding_read.sql").read_text())
+        conn.execute((MIGRATIONS / "20261218_h4_binding_owner_day.sql").read_text())
         u1 = conn.execute(
             "SELECT id FROM public.app_users WHERE discord_user_id=%s", (U1_DID,)
         ).fetchone()[0]
@@ -40,14 +41,14 @@ def test_food_scale_binding_read_matches_water_scale_and_writes_stay_denied(pg_d
     # Unbound state: both scales see identical unbound binding
     w0 = pg_db.execute("SELECT public.h4_sensor_read('binding', %s)", (Jsonb({"device_id": "water_scale_01"}),)).fetchone()[0]
     f0 = pg_db.execute("SELECT public.h4_sensor_read('binding', %s)", (Jsonb({"device_id": "food_scale_01"}),)).fetchone()[0]
-    assert w0 == f0 == {"state": "unbound", "session_id": None, "session_version": 0}
+    assert w0 == f0 == {"state": "unbound", "owner_id": None, "session_id": None, "session_version": 0}
 
     # After switch: both scales see identical active binding
     sw = pg_db.execute("SELECT public.h4_switch(NULL, %s, %s, 0)", (U1_DID, uuid4())).fetchone()[0]
     assert sw["outcome"] == "changed"
     w1 = pg_db.execute("SELECT public.h4_sensor_read('binding', %s)", (Jsonb({"device_id": "water_scale_01"}),)).fetchone()[0]
     f1 = pg_db.execute("SELECT public.h4_sensor_read('binding', %s)", (Jsonb({"device_id": "food_scale_01"}),)).fetchone()[0]
-    assert w1 == f1 == {"state": "active", "session_id": sw["session_id"], "session_version": 1}
+    assert w1 == f1 == {"state": "active", "owner_id": sw["owner"]["id"], "session_id": sw["session_id"], "session_version": 1}
 
     # Unknown device rejected; food_scale_01 rejected for event read and all sensor writes
     assert pg_db.execute(

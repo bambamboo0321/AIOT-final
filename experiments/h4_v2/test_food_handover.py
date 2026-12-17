@@ -22,7 +22,7 @@ FOOD = "/app/api/food/records"
 def admin(base):
     # Match the synthetic Supabase role in backend/api/tests/test_food_api.py, private cluster only.
     base.execute("ALTER ROLE service_role BYPASSRLS")
-    for name in ("20261216_h4_food_binding_read", "20261216_food_catalog",
+    for name in ("20261216_food_catalog",
                  "20261217_food_records", "20261217_food_rpc", "20261218_food_tagging"):
         base.execute((ROOT / "database/migrations" / (name + ".sql")).read_text())
     base.execute("INSERT INTO devices(device_name,device_type) VALUES ('food_scale_01','food_scale')")
@@ -69,7 +69,7 @@ def change(c, n, version):
     assert result["owner"] == owner(n)
     for device in ("water_scale_01", "food_scale_01"):
         snap = c.get(f"/internal/sensor/devices/{device}/binding", headers=WORKER).json()
-        assert snap == dict(state="active", session_version=version+1, session_id=result["session_id"])
+        assert snap == dict(state="active", owner_id=owner(n)["id"], session_version=version+1, session_id=result["session_id"])
     return result["session_id"]
 
 

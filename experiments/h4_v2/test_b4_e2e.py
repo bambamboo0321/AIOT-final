@@ -12,20 +12,13 @@ from fastapi.testclient import TestClient
 from nacl.signing import SigningKey
 import pytest
 
-from .test_notify_rpc import admin as notices_admin, base_admin
+from .test_notify_rpc import admin, base_admin
 from .test_postgrest import ROOT, api, cluster, http_api, rest
 from .test_scales import DEVICE, WORKER, RECEIVER, did, owner
 from .worker_compat import load_worker
 
 pytestmark = pytest.mark.parametrize("http_api", ["notifications"], indirect=True)
 RECEIVER_DIR = ROOT / "integrations/discord/receiver"
-
-
-@pytest.fixture(scope="module")
-def admin(notices_admin):
-    sql = ROOT / "database/migrations/20261216_h4_food_binding_read.sql"
-    notices_admin.execute(sql.read_text())
-    return notices_admin
 
 
 @pytest.fixture
@@ -99,7 +92,7 @@ def lab(http_api, admin, monkeypatch, tmp_path):
         worker.poll_binding()
         water, food = [http_api.get(DEVICE.replace("water_scale", d+"_scale")+"binding",
                                     headers=WORKER).raise_for_status().json() for d in ("water", "food")]
-        assert water == food == dict(state="active", session_version=version,
+        assert water == food == dict(state="active", owner_id=owner(user)["id"], session_version=version,
                                     session_id=worker.sessions[version])
         assert owner(user)["name"] in interaction(user, "scale-status")
         assert admin.execute("SELECT owner_id::text, version FROM h4.binding").fetchone() == (owner(user)["id"], version)

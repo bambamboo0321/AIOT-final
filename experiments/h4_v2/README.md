@@ -16,7 +16,7 @@
 - sensor.py 提供契約的五個 /internal/sensor 端點，api.create_app 注入本機連線工廠、合成身分與 Worker 金鑰。測試用 /h4 指令只模擬已驗證的身分。正式 Receiver、身分映射、排程與派送尚待對接。沒有修改現行 water-event-for-discord。
 - 本機白名單暫用 water_scale_01。Worker 需每 5 秒讀 binding。切換時若還有杯子，先等舊杯移走；已空秤則等穩定放杯。只送第一個可信穩定值至 baseline。若拿起前還沒有 baseline，API 會回 409 NO_BASELINE。完整範例見 test_water.py 的 test_worker_resume 和 test_h4_26_worker_trace。
 - 成功回應與已保存的衝突均使用原操作、ID、相同內容重送。回覆保留原始 recipient_discord_id，Worker 須用 record_id 去重確認私訊。暫停事件由 baseline 唯一恢復，舊 complete 即使延遲也不寫新讀值。換人通知與提醒意圖保存在 outbox，Worker 以 GET event 核對再通知，不可由兩個派送者重複送。實驗庫提醒以伺服器接受 start 的時間為基準，observed_at 另存供核對。
-- 依審查決議，原始差值 ≥ 10 g 建立 pending，取消 500 mL 上限。Sensor Key 缺漏或無效統一回 403。日界為台北午夜。本機 tick 只提醒仍在拿起中的事件。食物秤僅共用綁定。部署前需驗證正式 device_id、成員對照、RPC 權限、Worker 自動重送、跨日排程及通知送達。
+- 依審查決議，原始差值 ≥ 10 g 建立 pending，取消 500 mL 上限。Sensor Key 缺漏或無效統一回 403。水秤日界為台北時間 04:00。本機 tick 只提醒仍在拿起中的事件。食物秤僅共用綁定。部署前需驗證正式 device_id、成員對照、RPC 權限、Worker 自動重送、跨日排程及通知送達。
 
 ## H4 v0.2 三人雙秤展示
 
@@ -156,3 +156,11 @@ POSTGREST_BIN=/path/to/postgrest .venv/bin/python -m pytest -v --tb=short experi
 ```
 
 預設圖表使用 macOS 蘋方，其他平台請備妥 Noto Sans CJK TC。舊版 E3 模擬（in-memory mock）保留在 feat/h4-e3-simulation。實機實驗另見 [E3-field.md](../E3-field.md)。
+
+## C6 本機驗證（2026-12-17）
+
+[增量 SQL](../../database/migrations/20261218_h4_binding_owner_day.sql) 依序接在 h4_sessions、h4_food_binding_read 之後。兩秤 binding 回傳目前主人的 owner_id，未綁定為 null。[邊界測試](test_c6.py) 只在隔離交易替換時鐘，以 UTC 連線驗證台北時間跨午夜、03:59:59.999999、04:00 及新日第一筆暫停事件。分別測試先跑 tick 和直接換回，並核對唯讀查詢、紀錄歸屬及重套 SQL 後的權限。
+
+- 設定本機 POSTGREST_BIN 後，在專案根目錄執行 `python -m pytest -q experiments/h4_v2`。173 項通過，Starlette／AnyIO 棄用警告 1 項。
+- 另取 PR #52 的 e2720a1 獨立執行 test_own_cup.py，9 項及 2 個子測試通過。這組測試使用模擬重量。
+- E3 本機 PostgreSQL 模擬（種子 20261215）共 1,000 次操作，186 次換人，51 次恢復皆符合預期，10 件跨日未完成。189 筆可比對紀錄中錯誤歸屬 0 筆。沿用歷史操作代碼 midnight，模擬時間推進至次日 04:01。保留原有 CSV，本次結果不列入實機驗收。

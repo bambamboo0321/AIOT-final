@@ -2,11 +2,14 @@
 
 供 pi 審查 [20261216_h4_sessions.sql](migrations/20261216_h4_sessions.sql)。現行欄位依 [API](../backend/api/app.py) 和 [Web Session](../backend/api/webapp.py) 整理。Repo 未附正式庫完整 DDL，型別、預設值、索引與 RLS 仍須由 pi 在受控環境核對。[本機替身](../experiments/h4_v2/legacy_fixture.sql) 只用合成資料，禁止用來建立正式表。
 
+C6 的 [增量 migration](migrations/20261218_h4_binding_owner_day.sql) 依賴 h4_sessions 和 h4_food_binding_read。依序套用，避免舊版 binding 覆寫新函式。僅替換三個函式，保留原權限。
+
 ## 既有資料
 
 | Web、Receiver 或 Worker 欄位 | PostgreSQL 欄位與本機型別 | 規則與核對點 |
 | --- | --- | --- |
 | 簽章 Session 的 uid、owner.id | public.app_users.id uuid | Web 取本人，須列於 h4.members。無 uid 不回退至其他身分 |
+| Worker binding.owner_id | h4.binding.owner_id → public.app_users.id uuid | 兩秤目前共用的主人，未綁定為 null。不可取代事件開始時固定的 owner，也不用作身分驗證。 |
 | discord_user_id、recipient_discord_id | public.app_users.discord_user_id text | 已驗簽的 Receiver 傳入本人 ID。欄位允許 NULL，成員須另核對有唯一、非空的數字字串，確認私訊依事件主人查找 |
 | owner.name | public.app_users.display_name text | 成員需有非空名稱，名稱可重複 |
 | device_id 字串 | public.devices.device_name、device_type text → devices.id | 寫入時須恰有一筆 water_scale_01 / water_scale。SQL 沿用 id 的實際型別，本機為 UUID。忽略 current_user_id，未更新 devices |
