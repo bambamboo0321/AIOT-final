@@ -101,11 +101,11 @@ export default function Today({ onAuthLost }) {
         {event && (
           <div className="notice warn stack-10">
             <div className="warn-text">
-              杯墊偵測到 −{ml(event.amount_ml)} ml（{timeLabel(event.created_at)}），這次有喝水嗎？
+              杯墊偵測到杯子少了 {ml(Math.abs(event.amount_ml))} ml（{timeLabel(event.created_at)}），這次有喝水嗎？
             </div>
             <div className="row gap-8">
               <button className="btn btn-dark flex1" disabled={busy} onClick={() => decide(event.id, "confirm")}>
-                有，記錄 {ml(event.amount_ml)} ml
+                有，記錄 {ml(Math.abs(event.amount_ml))} ml
               </button>
               <button className="btn btn-light flex1" disabled={busy} onClick={() => decide(event.id, "reject")}>
                 不是喝水
