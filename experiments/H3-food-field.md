@@ -178,9 +178,9 @@ case,step,time,operator,screen_message,record_id,db_status,before_g,after_g,eate
 |---|---|---|
 | F-01 | 通過 | 吃前 158.4 g、吃後 106 g，畫面「吃掉 52 g」；使用者手算 51 g，差 1 g（記錄 `19b92aa2`） |
 | F-02 | 通過 | U2（`bambamboo`）按鈕停用；直接送請求回 409 `NOT_SCALE_OWNER`，沒有新紀錄（見 4.1） |
-| F-03 | 未跑 | 要第二個帳號 |
-| F-04 | 未跑 | 要第二個帳號 |
-| F-05 | 未跑 | 要第二個帳號 |
+| F-03 | 未做（不實測） | 已有 #32 離線測試（`test_food_rotation`、E3 M01–M30）；實機要兩人輪流用秤，這次沒排 |
+| F-04 | 未做（不實測） | 已有 #32 離線測試（`test_binding_lock_during_capture`、E3 R01–R09）；F-02 已在正式站驗到後端 409 `NOT_SCALE_OWNER` |
+| F-05 | 未做（不實測） | 已有 #32 離線測試（`test_invalid_sample`、E3 的 10 秒同步期限）；預期畫面可能是按鈕停用，沒有實測 |
 | F-06 | 步驟 1、2 通過；步驟 3 使用者目視確認 | 步驟 1 按鈕停用（設計如此），後端 409 `NOT_STABLE`；步驟 3 沒有留畫面紀錄 |
 | F-07 | 通過 | 422 `AFTER_GT_BEFORE`，紀錄仍 `open`（`7f16d5d8`） |
 | F-08 | 通過 | 步驟 2、3 重送都回同一筆（同 `id`、`after_g` 不變） |
