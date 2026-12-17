@@ -9,7 +9,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from eval_food_photo import Rejected, catalog_search, is_hit, parse_answer  # noqa: E402
+from eval_food_photo import Rejected, catalog_search, is_hit, is_hit_with_state, parse_answer  # noqa: E402
 
 CAT = [{"name_zh": "白飯", "common_names": ""}, {"name_zh": "甘藍平均值", "common_names": "高麗菜,包心菜"},
        {"name_zh": "芭樂平均值(白肉)", "common_names": "番石榴"}, {"name_zh": "雞排平均值", "common_names": ""}]
@@ -43,6 +43,11 @@ class TestMatch(unittest.TestCase):
         self.assertTrue(is_hit("雞排", lab))
         self.assertFalse(is_hit("炸雞", lab))
         self.assertFalse(is_hit("排", lab))
+
+    def test_name_plus_state(self):
+        lab = {"food": "乾香菇", "aliases": []}
+        self.assertTrue(is_hit_with_state({"name": "香菇", "state": "乾燥"}, lab))
+        self.assertFalse(is_hit_with_state({"name": "香菇", "state": "生"}, lab))
 
     def test_catalog_search_uses_common_names(self):
         self.assertEqual(catalog_search(CAT, "高麗菜"), ["甘藍平均值"])
