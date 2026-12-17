@@ -88,10 +88,10 @@ def round_run(db, rng, trial, steps):
             op = "switch"
         if op == "midnight":
             # Advance the clock in the test-only copy. All other steps use the same day.
-            now = (now + timedelta(days=1)).replace(hour=0, minute=1)
+            now = (now + timedelta(days=1)).replace(hour=4, minute=1)
         if op == "reminder":
             now += timedelta(minutes=10)
-        expired = [u for u, (_, _, day) in paused.items() if day < now.date()]
+        expired = [u for u, (_, _, day) in paused.items() if day < (now - timedelta(hours=4)).date()]
         if expired and op != "midnight":
             raise RuntimeError("increase the virtual-day margin")
         for u in expired:
@@ -118,7 +118,7 @@ def round_run(db, rng, trial, steps):
                 if op == "switch":
                     if lifted:
                         event, before = lifted
-                        paused[current] = (event, before, now.date())
+                        paused[current] = (event, before, (now - timedelta(hours=4)).date())
                         suspended = True
                     elif current in paused:
                         event = paused[current][0]
@@ -263,7 +263,10 @@ def simulate(seed=20261215, rounds=20, steps=50):
     with private_cluster() as path, psycopg.connect(host=path, hostaddr="", port=5432, user="h4",
             dbname="postgres", autocommit=True) as db:
         db.execute((HERE/"legacy_fixture.sql").read_text())
-        migration = (HERE.parents[1]/"database/migrations/20261216_h4_sessions.sql").read_text()
+        migrations = HERE.parents[1] / "database/migrations"
+        migration = "\n".join((migrations / name).read_text() for name in (
+            "20261216_h4_sessions.sql", "20261216_h4_food_binding_read.sql",
+            "20261218_h4_binding_owner_day.sql"))
         # Application clock only, in the disposable cluster. Never edit the migration.
         for clock in ("clock_timestamp()", "statement_timestamp()"):
             migration = migration.replace(clock, "current_setting('e3.sim_time')::timestamptz")

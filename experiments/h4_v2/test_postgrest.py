@@ -55,6 +55,8 @@ def admin(cluster):
     with connect(cluster, None) as db:
         db.execute(Path(__file__).with_name("legacy_fixture.sql").read_text())
         db.execute(MIGRATION.read_text())
+        db.execute(MIGRATION.with_name("20261216_h4_food_binding_read.sql").read_text())
+        db.execute(MIGRATION.with_name("20261218_h4_binding_owner_day.sql").read_text())
         assert db.execute("SELECT count(*) FROM h4.members").fetchone() == (0,)
         db.execute("INSERT INTO h4.members SELECT id FROM app_users ORDER BY id LIMIT 3")
         yield db
@@ -151,7 +153,7 @@ def test_rollback_and_retry(api, admin):
     assert write(api, "complete", event_id=eid, weight_after_g=300)["amount_ml"] == 150
 
 
-def test_tick_and_midnight(api, admin):
+def test_tick_and_day_boundary(api, admin):
     lift(api)
     admin.execute("UPDATE h4.water_events SET observed_at=now()-interval '11 minutes'")
     api.execute("SELECT h4_tick()")
@@ -354,6 +356,8 @@ def test_full_unique_constraint_still_supported():
         db.execute("DROP INDEX public.idx_water_sensor_event_id")
         db.execute("ALTER TABLE water_records ADD UNIQUE (sensor_event_id)")
         db.execute(MIGRATION.read_text())
+        db.execute(MIGRATION.with_name("20261216_h4_food_binding_read.sql").read_text())
+        db.execute(MIGRATION.with_name("20261218_h4_binding_owner_day.sql").read_text())
         assert db.execute("SELECT source_event_id FROM water_records").fetchall() == [(None,)]
 
 

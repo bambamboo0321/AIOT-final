@@ -40,7 +40,7 @@ T1 拿杯，T2 接手後由 T1 查詢的範例。
 - outcome 為 status（查詢）、changed（實際換人）或 unchanged（本人重選）。實際換人立即生效，雙秤共用新 session_id（UUID）與遞增一次的 version。原事件保留 owner 與前重，通知同交易入列。同人重選保留基準及版本。
 - 四個入口的 owner 均為 {id, name} 或 null。id 取 app_users.id（UUID），name 取 app_users.display_name，沿用即時重量卡片的欄位。身分比對以 UUID 為準，顯示名稱可以重複。is_mine 表示是否為查詢者。初始 owner、session_id 為 null，version 為 0，is_mine、ready 為 false。
 - water_state 表示目前綁定者，my_water_state 表示本人，取值為 idle（閒置）、lifted（拿起中）、suspended（暫停中）。已綁定且 idle、ready=false 時等待水秤基準。原主人換回仍暫停，收到穩定 baseline 才恢復。待確認紀錄不算進行中事件。回應不揭露重量、事件 ID 或 Discord ID。
-- 查詢用唯讀交易的單一 SELECT，不鎖資料列、不執行日結；跨台北午夜已失效的暫停事件不再顯示。切換仍在場域鎖內產生快照。換人重送回原快照（含當時的顯示名稱），之後應查詢最新狀態。不得快取個人結果。
+- 查詢用唯讀交易的單一 SELECT，不鎖資料列、不執行日結；Asia/Taipei 04:00 起，前一水秤日的暫停事件不再顯示，即使排程尚未執行。切換仍在場域鎖內產生快照。換人重送回原快照（含當時的顯示名稱），之後應查詢最新狀態。不得快取個人結果。
 
 | HTTP | detail 或原因 | 用戶端處理 |
 | --- | --- | --- |

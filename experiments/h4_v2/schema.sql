@@ -52,7 +52,7 @@ CREATE TABLE outbox (
 CREATE TABLE receipt (id uuid PRIMARY KEY, actor text NOT NULL, body jsonb NOT NULL, result jsonb NOT NULL);
 
 -- Same view for a read-only statement and a switch receipt. Do not run
--- midnight maintenance here: hide expired suspensions until the next write.
+-- 04:00 maintenance here: hide expired suspensions until the next write.
 CREATE FUNCTION scale_snapshot(st station, who text, result text, as_of timestamptz)
 RETURNS jsonb LANGUAGE sql STABLE SECURITY INVOKER SET search_path=h4_lab,pg_catalog AS $$
     WITH visible AS (
@@ -60,8 +60,8 @@ RETURNS jsonb LANGUAGE sql STABLE SECURITY INVOKER SET search_path=h4_lab,pg_cat
         FROM water_event
         WHERE owner IN (st.owner, who)
           AND (state='collecting' OR (state='suspended' AND
-               (suspended_at AT TIME ZONE 'Asia/Taipei')::date =
-               (as_of AT TIME ZONE 'Asia/Taipei')::date))
+               ((suspended_at AT TIME ZONE 'Asia/Taipei') - interval '4 hours')::date =
+               ((as_of AT TIME ZONE 'Asia/Taipei') - interval '4 hours')::date))
     )
     SELECT jsonb_build_object(
         'outcome',result, 'version',st.version,
@@ -99,7 +99,7 @@ BEGIN
     IF op IN ('baseline','start','return') AND body->>'device_id' IS DISTINCT FROM 'water_scale_01'
        THEN RAISE EXCEPTION 'DEVICE_DENIED'; END IF;
     UPDATE water_event SET state='incomplete' WHERE state='suspended'
-        AND (suspended_at AT TIME ZONE 'Asia/Taipei')::date < (current_time_utc AT TIME ZONE 'Asia/Taipei')::date;
+        AND ((suspended_at AT TIME ZONE 'Asia/Taipei') - interval '4 hours')::date < ((current_time_utc AT TIME ZONE 'Asia/Taipei') - interval '4 hours')::date;
     SELECT * INTO prev FROM receipt WHERE id=rid;
     IF FOUND THEN
         IF prev.actor<>who OR prev.body<>body THEN RETURN '{"outcome":"IDEMPOTENCY_CONFLICT"}'; END IF;
@@ -224,6 +224,7 @@ BEGIN
     PERFORM operate('worker',gen_random_uuid(),'{"action":"status"}');
     IF op='binding' THEN
         RETURN jsonb_build_object('state',CASE WHEN st.owner IS NULL THEN 'unbound' ELSE 'active' END,
+            'owner_id',(SELECT app_user_id FROM member WHERE id=st.owner),
             'session_id',st.session_id,'session_version',st.version);
     END IF;
     IF op<>'event' THEN

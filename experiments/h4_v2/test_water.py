@@ -80,16 +80,16 @@ def test_reminder(db,lifted,paused):
 
 
 @pytest.mark.parametrize("tick",[True,False])
-def test_midnight(db,lifted,tick):
+def test_day_boundary(db,lifted,tick):
     rpc(db,"switch","T2",1,seconds=5)
-    midnight = 9*3600+58*60
-    rpc(db,"tick",seconds=midnight-1)
+    day_boundary = 13*3600+58*60  # 14:02 → 04:00 Asia/Taipei
+    rpc(db,"tick",seconds=day_boundary-1)
     assert db.execute("SELECT state FROM h4_lab.water_event").fetchone()==("suspended",)
     if tick:
-        rpc(db,"tick",seconds=midnight)
-    rpc(db,"switch","T1",2,seconds=midnight)
+        rpc(db,"tick",seconds=day_boundary)
+    rpc(db,"switch","T1",2,seconds=day_boundary)
     assert db.execute("SELECT state FROM h4_lab.water_event").fetchone()==("incomplete",)
-    assert rpc(db,"return",v=3,eid=lifted,stable=True,grams=150,seconds=midnight+1)["outcome"]=="EVENT_CONFLICT"
+    assert rpc(db,"return",v=3,eid=lifted,stable=True,grams=150,seconds=day_boundary+1)["outcome"]=="EVENT_CONFLICT"
     assert not db.execute("SELECT FROM h4_lab.record").fetchall()
 
 
