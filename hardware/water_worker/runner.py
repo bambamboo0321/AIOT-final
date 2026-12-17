@@ -57,10 +57,15 @@ class Worker:
         self.api = Outbox(data / "api", (Unavailable,), (ApiError,))
         self.dms = Outbox(data / "discord", (DiscordUnavailable,), (DiscordRejected, KeyError))
         self.dm = dm
+        # owner -> last baseline weight; local only, never sent to the API.
+        self.cups_file = data / "cup-baselines.json"
+        self.fsm.last_baseline.update(_load_cups(self.cups_file))
+        self._saved_cups = dict(self.fsm.last_baseline)
         self.sessions = {}            # binding version -> session_id
         self.next_binding = 0.0
         self.next_retry = 0.0
         self.events = []              # (kind, detail) for tests and logs
+        self._last_state = self.fsm.state
 
     # ------------------------------------------------------------ binding
     def poll_binding(self) -> None:
@@ -76,7 +81,10 @@ class Worker:
             self.sessions[version] = b["session_id"]
         if version != self.fsm.version:
             self._note("binding", version)
-        self.fsm.on_binding(version)
+        # owner_id lets the worker recognise an owner's own untouched cup after
+        # a switch. Without it (older API) the original rule applies.
+        self.fsm.on_binding(version, b.get("owner_id") if version is not None else None)
+        self._save_cups()
 
     # ------------------------------------------------------------ readings
     def on_weight(self, weight: Optional[float]) -> None:
@@ -92,6 +100,9 @@ class Worker:
                 req = self.client.complete_request(a.event_id, a.weight_g, at)
             self.api.put(a.kind, {"request": req, "event_id": a.event_id})
             self._note(a.kind, a.weight_g)
+        if self.fsm.state != self._last_state:
+            self._last_state = self.fsm.state
+            self._save_cups()          # on state changes only, not every reading (SD card)
         self.flush()
 
     # ------------------------------------------------------------ sending
@@ -139,9 +150,29 @@ class Worker:
             self.next_retry = now + RETRY_EVERY_S
             self.flush()
 
+    def _save_cups(self) -> None:
+        cups = {k: round(v, 2) for k, v in self.fsm.last_baseline.items()}
+        if cups == self._saved_cups:
+            return
+        tmp = self.cups_file.with_suffix(".tmp")
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w") as fh:
+            json.dump(cups, fh)
+        os.replace(tmp, self.cups_file)
+        self._saved_cups = cups
+
     def _note(self, kind, detail) -> None:
         self.events.append((kind, detail))
         log.info("%s %s", kind, detail)
+
+
+def _load_cups(path) -> dict:
+    try:
+        data = json.loads(Path(path).read_text())
+    except (OSError, ValueError):
+        return {}
+    return {str(k): float(v) for k, v in data.items()
+            if isinstance(v, (int, float)) and not isinstance(v, bool)} if isinstance(data, dict) else {}
 
 
 # ---------------------------------------------------------------- sources
