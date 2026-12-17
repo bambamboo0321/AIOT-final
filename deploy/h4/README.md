@@ -29,7 +29,7 @@ B1–B5 完成時，**舊流程照常運作**（新端點存在但沒人呼叫�
 
 ## 2. B6：水秤 Worker 切換（給水秤 Worker 對話）
 
-> **狀態：✅ 已切換（12-17 22:15）**。Pi 執行 `hardware/water_worker`（`8f6efaa`，已併入 main），舊 `smartintake-hx711.service` stop＋disable，新 `smartintake-water-worker.service` start＋enable。驗收：喝水 70 ml → Discord 確認 → Web App 今日 70 ml ✅。換人＋恢復 ✅（12-17 22:12 單人兩帳號：拿起 534.1 g → 換人暫停 → 換回 → 放回 517.6 g → 恢復 16.49 ml 記給原主人）。**未測**：10 分鐘提醒、三人實機 E3。回滾見 `hardware/water_worker/README.md`。
+> **狀態：✅ 已切換（12-17 22:15）**。Pi 執行 `hardware/water_worker`（`8f6efaa`，已併入 main），舊 `smartintake-hx711.service` stop＋disable，新 `smartintake-water-worker.service` start＋enable。驗收：喝水 70 ml → Discord 確認 → Web App 今日 70 ml ✅。換人＋恢復 ✅（12-17 22:12 單人兩帳號：拿起 534.1 g → 換人暫停 → 換回 → 放回 517.6 g → 恢復 16.49 ml 記給原主人）。**未測**：10 分鐘提醒、三人實機 E3。回滾見 `hardware/water_worker/README.md`。**12-17 23:11 更新**：部署 PR #52（換人後認回自己沒動過的杯子，±2 g），見 1b 執行紀錄。
 
 ### 切換前要準備好
 
@@ -78,6 +78,7 @@ B1–B5 完成時，**舊流程照常運作**（新端點存在但沒人呼叫�
 | B5 驗證（12-16 21:24） | 正式網址：組員換成自己 → pi 換回，`h4.binding` version 3、owner bambamboo ✅；Discord `/water` 回歸 ✅ |
 | Mac 實測（12-16 21:14） | 正式庫第一次綁定 → pi（version 1）✅；Discord `/water` 回歸 ✅ |
 | B3 成員（12-16 21:07） | `bambamboo`（pi）、`波吉王子`（pi-57）、`Coffee__YA3`（pi-an）。T1–T5 未加入（E3 需要時再加） |
+| 水秤 Worker 認回自己的杯子（12-17 23:11，PR #52） | 前提：PR #53 的 `owner_id` migration 已在正式庫（pi 告知 12-17 22:52）。Mac `git archive` main（`65b731f`）→ Pi `/tmp/ww-src`（Pi 無 GitHub 權限）；Pi 上單元測試 OK；`~/smartintake/hardware/water_worker` 備份為 `water_worker.bak-8f6efaa` 後替換（`CHECK_OWN_CUP` 6 處）；`systemctl restart smartintake-water-worker` → active，`start … dm=True live=True`、`binding 14`、`baseline 517.6 g` ✅。部署前 22:58–23:10 api 間歇 `Database connection error: URLError`（3 分鐘 31 次），Worker 查 binding 偶爾逾時、outbox 0 筆未受影響；Pi 主機 DNS 正常、curl binding 10/10 成功，疑為 api 容器到 Supabase 的連線，已交 Web App／部署對話追查。回滾：`cd ~/smartintake/hardware && rm -rf water_worker && mv water_worker.bak-8f6efaa water_worker && sudo systemctl restart smartintake-water-worker.service` |
 
 ## 3. 通知派送與 tick（✅ 12-16 23:12 上線，見執行紀錄）
 
