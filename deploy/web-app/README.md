@@ -75,3 +75,11 @@ Cloudflare 的 `smartintake` hostname 可在後台刪除。
 - 驗證：`/app/` 200；遠端按「記錄吃前重量」（空秤）→「秤上沒有東西（小於 5 g）」✅（登入、秤使用者檢查、食物秤即時讀值、正式庫 RPC 皆通，未建立紀錄）。
 - 待測：實體食物秤完整流程（吃前 → 標記 → 吃完 → 刪除測試紀錄），需有人在秤旁。
 - 回滾：`backups/web-dist-pre-food-20261216_232130.tar.gz`（解壓到暫存目錄後以 `rsync -a --delete` 同步回 `web-dist/`）。
+
+## 2026-12-17 17:32 食物秤中文狀態＋飲食頁權限／取消標記（PR #26、#39，TS=20261217_173158）
+
+- api：只更新 `live.py`（PR #26：`EMPTY` 空秤、`SETTLING` 等待穩定、`LOADED` 秤上有東西）。上次 api 部署（`20261216_230723`）後 `backend/api` 只有這個變更。
+- 前端（PR #39，以 `rsync -a --delete` 同步）：「記錄吃前重量」「記錄吃完」只有綁定者、食物秤在線且讀值穩定時可按，否則停用並顯示原因（`web-food-ui.md` 2.1）；已標記紀錄加「取消標記」（`DELETE …/food`，`food.md` 4.3）。
+- 驗證：`/health` 200、`/app/` 200、`/app/api/scales` 401、容器內 `live.py` 含 `EMPTY`、log 四組 routes＋static 皆在、`web-dist` 含新字串 ✅。
+- 註：檢查前端版本不能 grep 函式名稱（build 會壓縮掉），改 grep 畫面文字，例如 `grep -l '已取消標記' web-dist/assets/*.js`。
+- 回滾：`backups/api-pre-food2-20261217_173158.tar.gz`（api、web-dist）、image `api-smartintake-api:pre-food2-20261217_173158`。
