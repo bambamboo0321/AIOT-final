@@ -83,3 +83,10 @@ Cloudflare 的 `smartintake` hostname 可在後台刪除。
 - 驗證：`/health` 200、`/app/` 200、`/app/api/scales` 401、容器內 `live.py` 含 `EMPTY`、log 四組 routes＋static 皆在、`web-dist` 含新字串 ✅；網頁確認食物秤顯示「空秤」、非綁定者「記錄吃前重量」停用 ✅（pi 12-17 18:22）。
 - 註：檢查前端版本不能 grep 函式名稱（build 會壓縮掉），改 grep 畫面文字，例如 `grep -l '已取消標記' web-dist/assets/*.js`。
 - 回滾：`backups/api-pre-food2-20261217_173158.tar.gz`（api、web-dist）、image `api-smartintake-api:pre-food2-20261217_173158`。
+
+## 2026-12-17 22:24 杯墊待確認卡片負號（PR #49，只更新前端，TS=20261217_222357）
+
+- 問題：今日頁待確認卡片寫死「−」，Worker 送 +16.49 ml 時顯示「−16 ml」，與按鈕「記錄 16 ml」不一致（資料本身正確）。
+- 修正：改為「杯墊偵測到杯子少了 N ml」，數值取絕對值。`rsync -a --delete` 同步 `web-dist`。
+- 驗證：`web-dist` 含「杯子少了」、`/app/` 200 ✅。
+- 回滾：`backups/web-dist-pre-pr49-20261217_222357.tar.gz`。
