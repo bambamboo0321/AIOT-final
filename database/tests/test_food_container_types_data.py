@@ -38,9 +38,9 @@ def test_inserts_two_containers_with_source(db):
     db.execute(DATA.read_text())
     got = {name: (weight, source) for name, weight, source in rows(db)}
     assert set(got) == {"塑膠盒", "木盒"}
-    assert got["塑膠盒"][0] == Decimal("15.0") and got["木盒"][0] == Decimal("71.4")
+    assert got["塑膠盒"][0] == Decimal("16.0") and got["木盒"][0] == Decimal("71.5")
     for _, source in got.values():
-        assert "pi-an 實測" in source and "2026-12-17" in source and "歸零前" in source
+        assert "廚房秤" in source and "2026-12-17" in source and "食物秤" in source
 
 
 def test_rerun_does_not_duplicate_or_overwrite(db):
