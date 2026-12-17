@@ -1,8 +1,8 @@
-# H4 水秤 Worker（已安裝到 Pi、尚未啟用）
+# H4 水秤 Worker（已上線，2026-12-17）
 
 依 `contracts/h4-session.md` v0.2 與 `pi` 的 H4 決議，把水秤從「放回時才送、API 以接收當下的使用者決定歸屬」改成「拿起時就登記、歸屬在拿起當下固定」。
 
-**狀態（2026-12-16 21:03）**：程式完成並已接上現行 HX711 讀值（`pi_reader.py`）；**已安裝到 Pi，但 disabled／inactive**，舊流程 `smartintake-hx711.service` 照常運作。正式 API 尚無 H4 端點（`--check` 回 404），要等 `deploy/h4/README.md`（main）的 B4 完成才能演練與切換。單元測試 28 項通過（Pi 上也跑過）；以 pi-57 的 H4 實驗 API 端對端 7/7 通過。
+**狀態（2026-12-17 22:15）**：**B6 已切換，新流程上線**。Pi 上 `8f6efaa`；`smartintake-water-worker.service` enabled／active；舊 `smartintake-hx711.service` stopped／disabled（保留供回滾）。驗收：啟動 `dm=True live=True`、binding 11、放杯 baseline 604.3 g、喝水 604.3 → 534.3 g → pending 70 ml → Discord 私訊 → 確認後 Web App 今日飲水 70 ml ✅；第二口 pending 16.49 ml（Worker 送正數；Web App 卡片顯示「−16 ml」是前端顯示問題，交 Web App 對話）。未測：換人＋恢復（12/20 與 E3 一起）、10 分鐘提醒。
 
 > **接手的對話先讀「B6 接手指南」一節**（本檔最後）。上線計畫以 main 的 `deploy/h4/README.md` 第 2 節為準；決議以 main 的 `docs/team/h4-decisions.md` 為準。
 
