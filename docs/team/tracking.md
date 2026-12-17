@@ -96,6 +96,21 @@ pi 自己進行中（不交代）：E5 報告加食物 AI 估算、刪 Groq food
 
 12/17 pi-57 #33（三人雙秤展示＋離線回放，合成資料）已合併。
 
+
+#### 12/17 不需硬體的任務
+
+| 誰 | # | 要求 | 狀態 |
+|---|---|---|---|
+| pi-57 | C1 | B4 Discord `/water today` 註冊 | ⬜ |
+| pi-57 | C2 | 更新 `experiments/E3-field.md` 為現行規則（食物吃前／吃後、D3、`/switch-user`、三人成員） | ⬜ |
+| pi-57 | C3 | E3 計算腳本（錯歸率、切換成功率、延遲、缺失／重複／越權） | ⬜ |
+| pi-57 | C4 | `experiments/E4.md` 實驗設計與記錄表 | ⬜ |
+| pi-57 | C5 | 報告素材 `docs/report/h4.md` | ⬜ |
+| pi-an | D1 | `experiments/E2.md`＋Precision／Recall／F1 腳本 | ⬜ |
+| pi-an | D2 | 食物實機測試清單（food.md F-01…） | ⬜ |
+| pi-an | D3 | 報告素材 `docs/report/h3.md` | ⬜ |
+| pi | — | E5 30 案例（P1-7 對話）、簡報大綱與架構圖、影片腳本 | ⬜ |
+
 PR #2（H3）已看過：GPIO guard 擋 5/6、測試完整 👍。
 12/16 已合併 PR #2 進 main（`4bf6e33`）；合併前在 `cbbc64a`＋最新 main 本機實跑 31 個 unittest 通過。
 
