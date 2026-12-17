@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AuthError } from "./api.js";
 import {
-  aiEstimate, completeManually, errorText, getContainerTypes, searchFood, tagFood,
+  aiEstimate, completeManually, errorText, getContainerTypes, photoCandidates, searchFood, tagFood,
 } from "./foodApi.js";
+import { PhotoReadError, preparePhoto } from "./photo.js";
 
 const STATES = [
   { id: "cooked", label: "熟" },
@@ -70,9 +71,12 @@ export function TagSheet({ record, onClose, onSaved, onAuthLost }) {
   const [per100, setPer100] = useState({});
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  const [photoOptions, setPhotoOptions] = useState(null); // candidates from a photo, never auto-picked
+  const fileRef = useRef(null);
 
   const fail = (err) => {
     if (err instanceof AuthError) return onAuthLost();
+    if (err instanceof PhotoReadError) return setMessage("讀不到這張照片，請換一張或改用文字搜尋。");
     setMessage(errorText(err));
     if (err.code === "ESTIMATE_REJECTED") { setMode("manual"); setName(q.trim()); }
   };
@@ -83,6 +87,25 @@ export function TagSheet({ record, onClose, onSaved, onAuthLost }) {
     if (!term) return;
     setBusy(true); setMessage("");
     try { setResults(await searchFood(term)); } catch (err) { fail(err); } finally { setBusy(false); }
+  }
+
+  async function doPhoto(e) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setBusy(true); setMessage(""); setPhotoOptions(null);
+    try {
+      const res = await photoCandidates(await preparePhoto(file));
+      if (!res.is_food || res.candidates.length === 0) setMessage("照片裡看不出食物，請改用文字搜尋。");
+      else setPhotoOptions(res.candidates);
+    } catch (err) { fail(err); } finally { setBusy(false); }
+  }
+
+  // The user taps a candidate: its name and state fill the search; nothing is saved yet.
+  async function pickCandidate(c) {
+    setQ(c.name); setState(c.state); setPhotoOptions(null);
+    setBusy(true); setMessage("");
+    try { setResults(await searchFood(c.name)); } catch (err) { fail(err); } finally { setBusy(false); }
   }
 
   async function save(body) {
@@ -117,6 +140,23 @@ export function TagSheet({ record, onClose, onSaved, onAuthLost }) {
               onChange={(e) => setQ(e.target.value)} aria-label="搜尋食品" autoFocus />
             <button className="btn btn-dark" disabled={busy || !q.trim()}>搜尋</button>
           </form>
+          <input ref={fileRef} type="file" accept="image/*" capture="environment" hidden onChange={doPhoto} />
+          <button className="btn btn-light" disabled={busy} onClick={() => fileRef.current?.click()}>
+            {busy && !results ? "辨識中…" : "拍照辨識"}
+          </button>
+          {photoOptions && (
+            <div className="stack-10">
+              <div className="small">可能是哪一個？請點選確認（AI 可能會認錯）：</div>
+              <div className="chips">
+                {photoOptions.map((c) => (
+                  <button key={`${c.name}-${c.state}`} className="chip" disabled={busy} onClick={() => pickCandidate(c)}>
+                    {c.name}（{STATES.find((s) => s.id === c.state)?.label}）
+                  </button>
+                ))}
+              </div>
+              <div className="muted tiny">照片只用來辨識，不會儲存。</div>
+            </div>
+          )}
           {results && (
             <div className="result-list">
               {results.length === 0 && <div className="muted small">資料庫沒有「{q.trim()}」。</div>}
