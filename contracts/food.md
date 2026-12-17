@@ -130,6 +130,18 @@ Supabase：food_records、food_catalog、food_ai_estimates、food_container_type
 - 結果存進 `food_ai_estimates`（主鍵 = 模組的快取鍵 `prompt_version:model:name`），同一名稱不再呼叫 Groq。
 - `GROQ_API_KEY` 由 `pi` 放在 Pi 的 secrets，不進程式碼或 GitHub。
 
+### 4.4b 照片辨識候選
+
+`POST /app/api/food/photo-candidates`，body 是原始圖片位元組（`Content-Type: image/jpeg`、`image/png` 或 `image/webp`，不用 multipart）。
+
+- 只回答「這是什麼食物」，不估份量與營養；重量由食物秤量，營養素走 `/search`，查不到才走 `/ai-estimate`。
+- 後端用 `FOOD_PHOTO_MODEL`、`FOOD_PHOTO_EFFORT`、`FOOD_PHOTO_PROMPT_VERSION`（`photo-v2`，prompt 內容放在程式碼）呼叫 Groq。照片只在記憶體，不存檔、不寫資料庫、不寫 log。
+- 回 200：`{"is_food": true, "candidates": [{"name": "油條", "state": "cooked"}, …], "model", "prompt_version"}`。`candidates` 至多 3 個，名稱已簡轉繁（OpenCC `s2twp`）並去重；`state` 為 `raw`／`cooked`／`dried`。**不回模型的把握程度**：實驗中第 1 名全回 `high`，不能用來分流。
+- `is_food` 為 false（照片沒有食物）時回 200 與空陣列，App 提示改用手動搜尋。
+- 模型輸出不是合格 JSON（欄位、數量、`state` 不符）→ 422 `{"detail": "PHOTO_REJECTED", "reason": "…"}`，App 改用手動搜尋。
+- **使用者一定要點選候選確認**，App 不可依任何分數自動採用；點選後的名稱走 `/search`，查不到才走 `/ai-estimate`（`state` 帶入選的生／熟／乾燥）。
+- 圖片超過 `FOOD_PHOTO_MAX_BYTES` → 413 `PHOTO_TOO_LARGE`；格式不符 → 415 `PHOTO_UNSUPPORTED`；每位使用者每分鐘超過 `FOOD_PHOTO_RATE_PER_MIN` 次 → 429 `RATE_LIMITED`；Groq 連不上、429、沒設金鑰 → 503 `ESTIMATE_UNAVAILABLE`。
+
 ### 4.5 補記（逾期未完成）
 
 `POST /app/api/food/records/{id}/complete-manually` `{"request_id": "…", "method": "…", "value": …}`
@@ -257,6 +269,10 @@ Supabase：food_records、food_catalog、food_ai_estimates、food_container_type
 | 422 | `ESTIMATE_REJECTED` | AI 估算被擋下（帶 `reason`） | 手動輸入 |
 | 422 | `VALIDATION_ERROR` | 欄位格式錯誤 | — |
 | 503 | `SCALE_OFFLINE` | 讀值超過 `FOOD_READING_MAX_AGE_S` 秒沒更新 | 檢查食物秤 |
+| 413 | `PHOTO_TOO_LARGE` | 照片超過上限 | 縮小後重試 |
+| 415 | `PHOTO_UNSUPPORTED` | 不是 JPEG／PNG／WebP | 換一張 |
+| 422 | `PHOTO_REJECTED` | 模型輸出不合格 | 改用手動搜尋 |
+| 429 | `RATE_LIMITED` | 照片辨識太頻繁 | 稍後再試 |
 | 503 | `ESTIMATE_UNAVAILABLE` | Groq 無法連線、429 | 稍後再試或手動輸入 |
 | 403 | `INVALID_ORIGIN` | 寫入請求的 `Origin` 不是 Web App（與 H4 相同） | — |
 | 503 | `TEMPORARILY_UNAVAILABLE` | 資料庫或 H4 查詢失敗 | 稍後再試 |
@@ -271,6 +287,11 @@ Supabase：food_records、food_catalog、food_ai_estimates、food_container_type
 | `FOOD_EMPTY_G` | 5 | 低於這個毛重視為秤上沒有東西 |
 | `FOOD_MAX_EATEN_G` | 5000 | 手動輸入上限（與 `nutrition_estimate.GRAMS_MAX` 相同） |
 | `FOOD_AFTER_DEADLINE_LOCAL` | 04:00 | 第 5 節（`pi` 已同意；設成 00:00 就是原本的午夜） |
+| `FOOD_PHOTO_MODEL` | `qwen/qwen3.8-27b` | 照片辨識模型（換模型只改設定） |
+| `FOOD_PHOTO_EFFORT` | `none` | Groq `reasoning_effort` |
+| `FOOD_PHOTO_PROMPT_VERSION` | `photo-v2` | 選用的 prompt |
+| `FOOD_PHOTO_MAX_BYTES` | 4194304 | 照片上限（App 上傳前先縮圖） |
+| `FOOD_PHOTO_RATE_PER_MIN` | 6 | 每位使用者每分鐘次數（Illustrative） |
 | `FOOD_PENDING_DAYS` | 7 | `GET /today` 列出最近幾天內的 `incomplete`（待補）紀錄 |
 
 ## 10. 驗收案例
