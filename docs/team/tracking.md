@@ -44,8 +44,8 @@
 |---|---|---|
 | B0 | 放寬 migration 預檢，接受 `WHERE sensor_event_id IS NOT NULL` 部分唯一索引；解 `pi-57.md` 衝突 | ✅ 12/16 `5e4d2e8`／`bfa39c7`，本機 102 項通過；PR #11 已合併 |
 | B1 | 正式版維持 Worker 5 個端點的路徑、回傳欄位、409 代碼與冪等 | ⬜ |
-| B2 | 換人通知＋10 分鐘提醒按鈕方案（outbox 派送、`custom_id`、取消呼叫的 API），開新 PR | ⬜ |
-| B3 | `h4_tick` 排程方式提案 | ⬜ |
+| B2 | 換人通知＋10 分鐘提醒按鈕方案（outbox 派送、`custom_id`、取消呼叫的 API），開新 PR | ✅ 12/16 PR #18 合併並上線 |
+| B3 | `h4_tick` 排程方式提案 | ✅ 12/16 PR #18／#29 tick timer 上線 |
 | B4 | Discord `/water today` 註冊，準備端對端測試 4 組 | ⬜ |
 | B5 | 依新規則處理 #6／#7／#8 | ✅ 12/16 已關閉 |
 | B6 | binding 唯讀端點也接受 `food_scale_01`（新 migration PR）；優先於 B2 | ✅ 12/16 PR #19 合併、正式庫 migration 已套用、api 重建；Pi 上 food_scale_01 binding 200 |
@@ -88,7 +88,11 @@ pi 自己進行中（不交代）：E5 報告加食物 AI 估算、刪 Groq food
 
 12/16 食物秤即時推送已上線：Pi `smartintake-food-live`（`~/smartintake/food-live`），手動測試 binding=3、送出 200；空秤 -6.9 g，零點待 pi-an 檢查。
 
-12/16 合併：#21（interactions Food 改連 food.md）、#22（收回舊 4 表 anon／authenticated 權限，待確認 n8n 金鑰後執行）、#23（food 三表，待 pi 執行）；pi-57 #20 Discord `/switch-user`、`/scale-status` 已合併，待部署與註冊。
+12/16 合併：#21（interactions Food 改連 food.md）、#22（收回舊 4 表 anon／authenticated 權限；n8n P1-6／P1-7 皆走 FastAPI＋Internal API，12/16 pi 已執行，Discord `/water today` 與 Agent 查詢正常）、#23（food 三表，已在正式庫套用：RLS 開、service_role 權限與 migration 一致）；pi-57 #20 Discord `/switch-user`、`/scale-status` 已合併，待部署與註冊。
+
+12/16 #25（經 #28）、#27 已合併；`food_rpc`、`food_tagging`、`h4_notifications` 已在正式庫執行；食物 API 一＋二階段、飲食頁（#30）、H4 通知與 tick timer（#18／#29）已上線（`deploy/h4/README.md`）。#22 已查證套用。pi-57 #18（B2／B3）待解 Dockerfile 衝突。
+
+12/17 pi-57 #31（提醒授權強化、取消後重新取基準驗證）已合併，`h4_notification_guards` 已在正式庫執行；Receiver 待 app 對話重新部署。
 
 PR #2（H3）已看過：GPIO guard 擋 5/6、測試完整 👍。
 12/16 已合併 PR #2 進 main（`4bf6e33`）；合併前在 `cbbc64a`＋最新 main 本機實跑 31 個 unittest 通過。

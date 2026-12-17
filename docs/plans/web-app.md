@@ -63,6 +63,7 @@ Sensor Worker（host，systemd）
 | 1. 同步 Pi 程式 | ✅ PR #3（2026-12-15） |
 | 2. Discord OAuth 登入 | ✅ Mac 本機實測登入成功（2026-12-15 10:42，`feat/web-app`） |
 | 5. 部署到 Pi | ✅ 2026-12-16 上線：https://smartintake.bambamboo.xyz（api 重建、Nginx 8080、Cloudflare hostname、Discord Redirect；Discord 回歸通過）。回滾 TS=`20261215_173251`，步驟見 `deploy/web-app/README.md` |
+| 9. 飲食頁（吃前／吃後／標記／AI 估算／補記／刪除；今日卡片共用 totals） | 🟡 2026-12-16 程式完成（mock 全流程通過），待部署前端後以真實食物秤實測 |
 | 8. H4「換成我」 | ✅ 2026-12-16 21:24 上線（PR #16）：秤的使用者卡片、換成我；`H4_ENABLED=true`；即時重量使用者改由 H4 綁定決定 |
 | 6. 即時重量（顯示用） | ✅ 2026-12-16 14:23 部署（API＋SSE＋卡片）；等 Worker 送資料（`contracts/scale-live.md`） |
 | 4. 問 AI（FastAPI → P1-6） | ✅ Mac 連 Pi n8n 實測回答正確（2026-12-15 17:02）。已知：Agent 不知道個人目標（statistics 未回傳），部署時一併修正 |

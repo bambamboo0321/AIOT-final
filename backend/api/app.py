@@ -893,12 +893,17 @@ if webapp_enabled():
     if os.environ.get("H4_ENABLED", "").lower() == "true":
         from uuid import UUID as _UUID
         from h4_rpc import create_router as create_h4_router
+        from h4_notify import notify_routes as create_h4_notify_router
         app.include_router(create_h4_router(
             db_request,
             session_secret=os.environ["WEBAPP_SESSION_SECRET"],
             receiver_key=INTERNAL_KEY,
             sensor_key=SENSOR_KEY,
             webapp_origin=os.environ["WEBAPP_ORIGIN"],
+        ))
+        app.include_router(create_h4_notify_router(
+            lambda fn, payload: db_request("POST", f"rpc/{fn}", payload=payload),
+            receiver_key=INTERNAL_KEY,
         ))
 
         def _h4_status(uid, device_id):
@@ -923,6 +928,20 @@ if webapp_enabled():
     )
     app.include_router(_live_internal)
     app.include_router(_live_public)
+
+    # Food records (contracts/food.md). Opt-in: needs H4 and the 20261217_food_* migrations.
+    if _h4_status and os.environ.get("FOOD_ENABLED", "").lower() == "true":
+        from food import create_food_router
+        app.include_router(create_food_router(
+            db_request=db_request,
+            current_user=_webapp_router.current_user,
+            latest_reading=_live_internal.latest,
+            webapp_origin=os.environ["WEBAPP_ORIGIN"],
+            tz=TZ,
+        ))
+        print("Food routes enabled: /app/api/food/*", flush=True)
+    else:
+        print("Food routes disabled (needs H4_ENABLED and FOOD_ENABLED)", flush=True)
     if os.environ.get("WEBAPP_STATIC_DIR"):
         mount_static(app, os.environ["WEBAPP_STATIC_DIR"])
 else:

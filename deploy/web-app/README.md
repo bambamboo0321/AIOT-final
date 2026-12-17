@@ -21,7 +21,7 @@ port 80（`smartintake-hook.bambamboo.xyz`：N2 webhook、Discord interactions�
 3. Pi：備份 `tar czf ~/smartintake/backups/api-pre-<版本>-$TS.tar.gz -C ~/smartintake api`、`docker tag api-smartintake-api:latest api-smartintake-api:pre-<版本>-$TS`
 4. Pi：解壓到 `~/smartintake/deploy-web`，`diff` 確認後複製到 `~/smartintake/api`、`web-dist`
 5. Pi：`cd ~/smartintake/api && docker compose up -d --build`；檢查 `/health`、`/app/`、Discord `/water`
-6. 只改前端時：只需更新 `~/smartintake/web-dist`，不必重建容器
+6. 只改前端時：只需更新 `~/smartintake/web-dist`，不必重建容器。**一定要用 `rsync -a --delete <新 dist>/ ~/smartintake/web-dist/` 就地同步**，不可 `rm -rf web-dist && cp -r …`：`web-dist` 是 bind mount，刪掉重建後容器仍掛著舊（已刪除）目錄，`/app/` 會變 500。若不小心這樣做，`docker restart smartintake-api` 即可恢復。
 
 ## 秘密與設定（Pi，不進 git）
 
@@ -67,3 +67,11 @@ Cloudflare 的 `smartintake` hostname 可在後台刪除。
   - 動作：Dynamic `concat("https://smartintake.bambamboo.xyz", http.request.uri.path)`，301，保留 query string
   - 只作用於 Web App 網域；`smartintake-hook`（N2、Discord）不受影響。未開啟全網域的 Always Use HTTPS。
 - 驗證：`:80` 與 `:8080` 皆 `301 → https://smartintake.bambamboo.xyz/app/` ✅
+
+## 2026-12-16 23:21 飲食頁（PR #30，只更新前端，TS=20261216_232130）
+
+- 內容：飲食頁改版（記錄吃前／吃完、標記：資料庫／AI 估算／手動、補記、取消）；今日頁加飲食卡片。後端 food API 已於 TS=20261216_230723 上線。
+- 事故：以 `rm -rf web-dist && cp -r` 更新 → bind mount 指向已刪除目錄，`/app/` 500。`docker restart smartintake-api` 後恢復。更新流程第 6 步已改為 `rsync -a --delete`。
+- 驗證：`/app/` 200；遠端按「記錄吃前重量」（空秤）→「秤上沒有東西（小於 5 g）」✅（登入、秤使用者檢查、食物秤即時讀值、正式庫 RPC 皆通，未建立紀錄）。
+- 待測：實體食物秤完整流程（吃前 → 標記 → 吃完 → 刪除測試紀錄），需有人在秤旁。
+- 回滾：`backups/web-dist-pre-food-20261216_232130.tar.gz`（解壓到暫存目錄後以 `rsync -a --delete` 同步回 `web-dist/`）。
