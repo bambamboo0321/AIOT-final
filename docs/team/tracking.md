@@ -94,6 +94,8 @@ pi 自己進行中（不交代）：E5 報告加食物 AI 估算、刪 Groq food
 
 12/17 pi-57 #31（提醒授權強化、取消後重新取基準驗證）已合併，`h4_notification_guards` 已在正式庫執行；Receiver 待 app 對話重新部署。
 
+12/17 pi-57 #33（三人雙秤展示＋離線回放，合成資料）已合併。
+
 PR #2（H3）已看過：GPIO guard 擋 5/6、測試完整 👍。
 12/16 已合併 PR #2 進 main（`4bf6e33`）；合併前在 `cbbc64a`＋最新 main 本機實跑 31 個 unittest 通過。
 
