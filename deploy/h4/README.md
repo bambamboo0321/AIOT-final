@@ -29,6 +29,8 @@ B1–B5 完成時，**舊流程照常運作**（新端點存在但沒人呼叫�
 
 ## 2. B6：水秤 Worker 切換（給水秤 Worker 對話）
 
+> **狀態：✅ 已切換（12-17 22:15）**。Pi 執行 `hardware/water_worker`（`8f6efaa`，已併入 main），舊 `smartintake-hx711.service` stop＋disable，新 `smartintake-water-worker.service` start＋enable。驗收：喝水 70 ml → Discord 確認 → Web App 今日 70 ml ✅。**未測**：換人＋恢復、10 分鐘提醒（留給實機 E3）。回滾見 `hardware/water_worker/README.md`。
+
 ### 切換前要準備好
 
 | 項目 | 說明 |
