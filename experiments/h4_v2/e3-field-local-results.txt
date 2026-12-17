@@ -1,3 +1,38 @@
+C2/C3 local follow-up | 2026-12-17 | PR #32 working tree based on 0896b14
+.venv/bin/python -m pytest -v --tb=short experiments/h4_v2
+147 passed, no skips, 1 Starlette/AnyIO deprecation warning. Includes 19 field-tool cases.
+Disposable PostgreSQL, loopback PostgREST, no hardware or production services.
+The older runs below are historical and must not be added to this count.
+
+Synthetic only: .venv/bin/python -m experiments.h4_v2.e3_field simulate <new-directory>
+phase    switches    comparable records    median_ms    p95_ms
+main       30/30            60                1550        2900
+resume     18/18            12                3950        4800
+Artificial timings and weights. Not field measurements.
+Fault injection in a separate copy: 1/60 wrong (1.667%), 1 missing, 1 duplicate,
+1 unauthorized visibility. SVG labels, two CSV headers and reference totals verified.
+
+experiments/h4_v2/test_e3_field.py::test_plan_and_empty_report
+experiments/h4_v2/test_e3_field.py::test_complete_practice
+experiments/h4_v2/test_e3_field.py::test_faults_and_state_replay
+experiments/h4_v2/test_e3_field.py::test_deadline_and_snapshot
+experiments/h4_v2/test_e3_field.py::test_reject_invalid_input[duplicate_step]
+experiments/h4_v2/test_e3_field.py::test_reject_invalid_input[owner]
+experiments/h4_v2/test_e3_field.py::test_reject_invalid_input[timestamp]
+experiments/h4_v2/test_e3_field.py::test_reject_invalid_input[request]
+experiments/h4_v2/test_e3_field.py::test_reject_invalid_input[conflicting_record]
+experiments/h4_v2/test_e3_field.py::test_two_sheets_simulation_and_svg
+experiments/h4_v2/test_e3_field.py::test_field_empty_and_unchecked
+experiments/h4_v2/test_e3_field.py::test_two_sheet_faults_and_retry
+experiments/h4_v2/test_e3_field.py::test_isolate_runs[actual_owner-T1]
+experiments/h4_v2/test_e3_field.py::test_isolate_runs[mode-practice]
+experiments/h4_v2/test_e3_field.py::test_isolate_runs[run_id-other]
+experiments/h4_v2/test_e3_field.py::test_isolate_runs[event_id-88cc2df0-fc43-49ce-b271-646613bbe0c8]
+experiments/h4_v2/test_e3_field.py::test_isolate_runs[expected_owner-U3]
+experiments/h4_v2/test_e3_field.py::test_isolate_runs[device_id-wrong]
+experiments/h4_v2/test_e3_field.py::test_original_two_headers_no_invented_results
+
+--- Historical runs ---
 E3 local validation | 2026-12-17 | base 414939d
 Local disposable PostgreSQL + loopback PostgREST. Synthetic identities and sensor inputs.
 No hardware measurements or production access. Run each suite in a separate Python process.

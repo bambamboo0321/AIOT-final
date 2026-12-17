@@ -4,13 +4,15 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from .e3_field import FIELDS, analyze, export, init, load, report
+from .e3_field import FIELDS, analyze, export, init, load, report, plan
 
 
 @pytest.fixture
 def sample(tmp_path):
     folder = tmp_path/"practice"
-    init(folder, "practice")
+    folder.mkdir()
+    (folder/"mode.txt").write_text("practice")
+    save(folder, plan())
     data = load(folder)
     for i, row in enumerate(data["switches"], 1):
         start = datetime(2026, 12, 20, 8, tzinfo=timezone(timedelta(hours=8))) + timedelta(minutes=i)
@@ -29,6 +31,8 @@ def sample(tmp_path):
 
 def save(folder, data):
     for name, rows in data.items():
+        if name not in FIELDS:
+            continue
         export(folder/(name+".csv"), FIELDS[name].split(), rows)
 
 
@@ -109,3 +113,80 @@ def test_reject_invalid_input(sample, fault):
     save(folder, data)
     with pytest.raises(ValueError):
         report(folder)
+
+
+def test_two_sheets_simulation_and_svg(tmp_path):
+    from xml.etree import ElementTree
+    init(tmp_path/"run", "practice", simulate=True)
+    folder = tmp_path/"run"
+    assert {p.name for p in folder.iterdir()} == {"events.csv", "switches.csv"}
+    result = report(folder)
+    main, extra = result["metrics"]
+    assert (main["success"], main["median_ms"], main["p95_ms"]) == (30, 1550, 2900)
+    assert (extra["success"], extra["median_ms"], extra["p95_ms"]) == (18, 3950, 4800)
+    assert [g["records"] for g in result["ownership"] if g["group"] == "all"] == [60, 12]
+    assert not result["issues"]
+    svg = (folder/"overview.svg").read_text()
+    assert "演練資料" in svg and "2900 ms" in svg and svg in (folder/"report.html").read_text()
+    ElementTree.fromstring(svg)
+
+
+def test_field_empty_and_unchecked(tmp_path):
+    from .e3_field import EVENT, read_sheet
+    folder = tmp_path/"field"
+    init(folder, "field")
+    result = report(folder)
+    assert [m["untested"] for m in result["metrics"]] == [30, 18]
+    rows = list(read_sheet(folder/"events.csv", EVENT))
+    rows[0].update(record_id="id", event_id="src", source_event_id="src", actual_owner="U2", visible_to="U2")
+    export(folder/"events.csv", EVENT, rows)
+    result = report(folder)
+    assert result["metrics"][0]["unverified_records"] == 1
+    assert result["ownership"][0]["wrong_pct"] is None
+
+
+def test_two_sheet_faults_and_retry(tmp_path):
+    from .e3_field import EVENT, SWITCH, read_sheet
+    folder = tmp_path/"faults"
+    init(folder, "practice", simulate=True)
+    rows = list(read_sheet(folder/"switches.csv", SWITCH))
+    rows.append(dict(rows[0], request_id="retry", retry_of=rows[0]["request_id"]))
+    rows[0].update(result="timeout", food_seen_at="")
+    rows[1].update(food_seen_at="")
+    rows[3].update(water_session="s4", food_session="s4")
+    export(folder/"switches.csv", SWITCH, rows)
+    events = list(read_sheet(folder/"events.csv", EVENT))
+    events[0].update(actual_owner="U3")
+    events.append(dict(events[0], visible_to="U2 | U3", status="confirmed"))
+    events.append(dict(events[1], record_id="another"))
+    events[2].update(record_id="", source_event_id="", actual_owner="", status="", visible_to="")
+    export(folder/"events.csv", EVENT, events)
+    result = report(folder)
+    m = result["metrics"][0]
+    assert (m["success"], m["timeout"], m["incomplete"], m["mismatch"], m["retries"]) == (27, 1, 1, 1, 1)
+    assert m["missing"] == m["duplicate"] == m["leak"] == 1
+    assert result["ownership"][0] == dict(phase="main", group="all", records=60, wrong=1, wrong_pct=1.667)
+
+
+@pytest.mark.parametrize("field,value", [("actual_owner", "T1"), ("mode", "practice"), ("run_id", "other"),
+                                          ("event_id", "88cc2df0-fc43-49ce-b271-646613bbe0c8"),
+                                          ("expected_owner", "U3"), ("device_id", "wrong")])
+def test_isolate_runs(tmp_path, field, value):
+    from .e3_field import EVENT, read_sheet
+    folder = tmp_path/"field"
+    init(folder, "field")
+    events = list(read_sheet(folder/"events.csv", EVENT))
+    events[0][field] = value
+    export(folder/"events.csv", EVENT, events)
+    with pytest.raises(ValueError):
+        report(folder)
+
+
+def test_original_two_headers_no_invented_results(tmp_path):
+    from .e3_field import EVENT, SWITCH, sheets
+    switches, events = sheets("practice", "original")
+    for fields, name, rows in ((SWITCH[:20], "switches", switches), (EVENT[:23], "events", events)):
+        export(tmp_path/(name+".csv"), fields, [{k: r.get(k, "") for k in fields} for r in rows if not (name == "events" and r["step_id"].startswith("R") and r["device_id"] == "food_scale_01")])
+    result = report(tmp_path)
+    assert result["metrics"][1]["unchecked"] == 18
+    assert "舊雙表" in result["issues"][0]
