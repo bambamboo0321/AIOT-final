@@ -11,11 +11,27 @@ os.environ.setdefault("SUPABASE_SECRET_KEY", "test-key")
 os.environ.setdefault("SMARTINTAKE_SENSOR_KEY", "test-sensor")
 os.environ.setdefault("SMARTINTAKE_API_KEY", "test-internal")
 
+import importlib  # noqa: E402
 import sys  # noqa: E402
 from pathlib import Path  # noqa: E402
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # app.py imports siblings as top-level modules
-import app as api  # noqa: E402
+
+def _load_app_isolated():
+    """app.py imports siblings as top-level modules (``from webapp import ...``), so it cannot be
+    imported as ``backend.api.app``. Load it with backend/api on sys.path, then undo both the path
+    and every module it pulled in, so other tests keep a single ``backend.api.*`` copy of each
+    module (otherwise their monkeypatches hit a duplicate ``nutrition_estimate``)."""
+    saved_path, saved_modules = list(sys.path), set(sys.modules)
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    try:
+        return importlib.import_module("app")
+    finally:
+        sys.path[:] = saved_path
+        for name in set(sys.modules) - saved_modules:
+            del sys.modules[name]
+
+
+api = _load_app_isolated()
 
 
 class Resp(io.BytesIO):
