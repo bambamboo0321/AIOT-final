@@ -1,6 +1,7 @@
 import json
 import os
 import secrets
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -31,6 +32,11 @@ def verify_internal_key(
         raise HTTPException(status_code=403, detail="Forbidden")
 
 
+DB_CONNECT_ATTEMPTS = 2   # 1 retry, only when the request never reached Supabase
+DB_RETRY_DELAY_S = 0.5
+DB_TIMEOUT_S = 6          # per attempt; Supabase answers in <1 s normally. 2 IPs x 6 s + retry ~ old 20 s worst case
+
+
 def db_request(method, table, params=None, payload=None, prefer=None):
     url = f"{SUPABASE_URL}/rest/v1/{table}"
     if params:
@@ -53,21 +59,34 @@ def db_request(method, table, params=None, payload=None, prefer=None):
         url, data=body, headers=headers, method=method
     )
 
-    try:
-        with urllib.request.urlopen(request, timeout=10) as response:
-            raw = response.read()
-            return json.loads(raw) if raw else None
-    except urllib.error.HTTPError as exc:
-        # Never log credentials, user data, or raw database errors.
-        print(f"Database HTTP error: {exc.code}", flush=True)
-        raise HTTPException(
-            status_code=503, detail="Database operation failed"
-        ) from None
-    except (urllib.error.URLError, TimeoutError, ValueError) as exc:
-        print(f"Database connection error: {type(exc).__name__}", flush=True)
-        raise HTTPException(
-            status_code=503, detail="Database unavailable"
-        ) from None
+    # URLError (not HTTPError) means connect/send failed, so Supabase never saw the request:
+    # safe to retry once even for writes. A read timeout (raw TimeoutError) is not retried,
+    # because the write may already have happened. 12-17 22:58 outage: brief connect timeouts.
+    for attempt in range(DB_CONNECT_ATTEMPTS):
+        try:
+            with urllib.request.urlopen(request, timeout=DB_TIMEOUT_S) as response:
+                raw = response.read()
+                return json.loads(raw) if raw else None
+        except urllib.error.HTTPError as exc:
+            # Never log credentials, user data, or raw database errors.
+            print(f"Database HTTP error: {exc.code}", flush=True)
+            raise HTTPException(
+                status_code=503, detail="Database operation failed"
+            ) from None
+        except urllib.error.URLError as exc:
+            if attempt + 1 < DB_CONNECT_ATTEMPTS:
+                print(f"Database connection error: URLError (retry {attempt + 1})", flush=True)
+                time.sleep(DB_RETRY_DELAY_S)
+                continue
+            print(f"Database connection error: {type(exc).__name__}", flush=True)
+            raise HTTPException(
+                status_code=503, detail="Database unavailable"
+            ) from None
+        except (TimeoutError, ValueError) as exc:
+            print(f"Database connection error: {type(exc).__name__}", flush=True)
+            raise HTTPException(
+                status_code=503, detail="Database unavailable"
+            ) from None
 
 
 def get_test_user():
