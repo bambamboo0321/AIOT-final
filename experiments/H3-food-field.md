@@ -188,7 +188,7 @@ case,step,time,operator,screen_message,record_id,db_status,before_g,after_g,eate
 | F-10 | 進行中 | 2026-12-17 22:07 留了 4 筆 `open`，等 12/18 04:00 後測 |
 | F-11 | 步驟 1、2、4 通過；步驟 3 未測 | 步驟 3 要 confidence 是 high，這次 AI 不夠有把握 |
 | F-12 | 步驟 1、2、3 通過；`ai_estimate_key` 保留未驗 | 沒有資料庫查詢權限 |
-| F-13 | 未跑 | 要第二個帳號 |
+| F-13 | 通過 | U2（`bambamboo`）開 U1 的 `open` 紀錄網址回 `NOT_FOUND`，飲食頁看不到 U1 紀錄；狀態碼 pi 沒回報，只有內容 |
 
 ## 4. 實測紀錄（`pi-an`，2026-12-17）
 
@@ -210,6 +210,7 @@ case,step,time,operator,screen_message,record_id,db_status,before_g,after_g,eate
 | F-12-3 改熱量後儲存 | 22:03 前後 | `nutrition_source = manual` | `ec8da3aa` | 熱量改 150：86.9 × 150／100 = 130.4，顯示 130.4 kcal | 通過 |
 | F-02 畫面（U2 = `bambamboo`，U1 = `pi-an` 是綁定者） | 2026-12-17 晚 | 「記錄吃前重量」按鈕灰色停用，文字「目前是「Coffee__YA3」在用秤，先按上方「換成我」才能記錄。」（pi 截圖） | — | 秤上 267 g；`pi-an` 沒有新紀錄 | 通過（畫面層） |
 | F-02 後端（pi 在 Console 直接送 `POST /app/api/food/records`） | 2026-12-17 晚 | 409，`{"detail":"NOT_SCALE_OWNER"}` | — | `pi-an` 的今天／`open` 沒有新紀錄 | 通過 |
+| F-13（U2 = `bambamboo` 開 U1 紀錄 `83eede9e` 的網址） | 2026-12-17 晚 | 網址回 `{"detail":"NOT_FOUND"}`；U2 飲食頁「今天還沒有完成的紀錄。」 | `83eede9e` | 看不到任何欄位 | 通過（狀態碼未回報；只看飲食頁今日區，U2 自己沒有紀錄） |
 | F-10-1 留 `open` | 22:07 | 4 筆 `open`，`deadline_at` = 12/18 04:00 | `aadeb739`、`69403903`、`ec5fa5b7`、`83eede9e` | before 677.5～677.6 g | 進行中 |
 
 `ec8da3aa` 的重量：吃前 158.3 g、吃後 71.4 g（木盒空重 71.5 g）、吃掉 86.9 g。
