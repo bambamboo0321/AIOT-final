@@ -61,6 +61,7 @@ def dispatch_outbox_once(
     fetch_pending: Callable[[], list[dict]],
     send_dm: Callable[[str, str, list[dict] | None], None],
     ack_notice: Callable[[str], None],
+    *, keyed=False,
 ) -> dict:
     """Deliver pending outbox notices once. Never ack if send_dm raises."""
     pending = fetch_pending()
@@ -71,11 +72,14 @@ def dispatch_outbox_once(
         recipient = notice["recipient_discord_id"]
         content, components = format_notice(notice)
         try:
-            send_dm(recipient, content, components)
+            if keyed:
+                send_dm(recipient, content, components, key)
+            else:
+                send_dm(recipient, content, components)
+            ack_notice(key)
         except Exception:
             failed.append(key)
             continue
-        ack_notice(key)
         delivered.append(key)
     return {"delivered": delivered, "failed": failed}
 
@@ -120,5 +124,5 @@ def handle_h4_button(interaction: dict, call_action: Callable[[str, UUID, UUID, 
         return {"type": 4, "data": {"content": f"操作失敗（{err}）。", "flags": 64}}
 
     if result.get("outcome") == "cancelled":
-        return {"type": 7, "data": {"content": "已取消這次飲水量測，下次放回杯子將重新建立基準。", "components": []}}
+        return {"type": 7, "data": {"content": "已取消這次飲水量測，這次不會建立飲水紀錄。", "components": []}}
     return {"type": 7, "data": {"content": "已確認你還在使用杯子，放回後會繼續計算飲水量。", "components": []}}

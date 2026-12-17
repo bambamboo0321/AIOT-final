@@ -17,7 +17,7 @@ from .api import create_app
 from .local_pg import private_cluster
 from .sensor import WATER
 
-REVISION = "97dce67456189cf6ef0893fee63bc80e3e6025aa"
+REVISION = "8f6efaae6f05f8a4c29b324c863d98c864fd2290"
 ROOT = Path(__file__).resolve().parent
 SENSOR = "/internal/sensor"
 DEVICE = f"{SENSOR}/devices/{WATER}"
@@ -141,6 +141,7 @@ def load_worker(tmp):
     for name in ("__init__.py", "fsm.py", "fake_server.py",
                  "client.py", "outbox.py", "runner.py", "discord_dm.py",
                  "tests/__init__.py", "tests/test_fsm.py", "tests/test_runtime.py",
+                 "live.py", "pi_reader.py", "tests/test_live.py", "tests/test_pi_reader.py",
                  "tests/lab_check.py"):
         path = Path(tmp) / "water_worker" / name
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -159,7 +160,7 @@ def run(module, label):
     suite = unittest.defaultTestLoader.loadTestsFromModule(module)
     print(label, flush=True)
     result = unittest.TextTestRunner(stream=sys.stdout, verbosity=2).run(suite)
-    return result.wasSuccessful() and result.testsRun == 14 and not result.skipped
+    return result.wasSuccessful() and result.testsRun == 16 and not result.skipped
 
 
 def main():
@@ -172,7 +173,8 @@ def main():
         print("Pinned runtime + upstream lab integration", flush=True)
         tests = Path(tmp) / "water_worker/tests"
         subprocess.run([sys.executable, "-m", "pytest", "-v", "--tb=short", "--disable-warnings",
-                        str(tests / "test_runtime.py"), str(tests / "lab_check.py")],
+                        str(tests / "test_runtime.py"), str(tests / "test_live.py"),
+                        str(tests / "test_pi_reader.py"), str(tests / "lab_check.py")],
                        cwd=ROOT.parents[1], check=True)
         with private_cluster() as socket:
             connect = partial(psycopg.connect, host=socket, hostaddr="", port=5432,

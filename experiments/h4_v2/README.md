@@ -77,12 +77,12 @@ POSTGREST_BIN=/path/to/postgrest .venv/bin/python -m pytest -v --tb=short experi
 
 展示採用合成 Discord ID，畫面只印末三碼。它會自動模擬按鈕，不需輸入 Token。Receiver 模擬讀取 h4_lab.outbox，Worker 確認私訊模擬從 pending 紀錄取得收件人，以 record_id 去重。點擊僅信任模擬的互動發送者，互動 ID 以 UUID5 重送。換人後舊提醒按鈕失效，未送達的過期提醒會略過。此處的訊息去重只保證在同一個記憶體收件匣有效。沒有驗證真實 Discord 簽章、網路送達、程序重啟或正式排程。
 
-### 本機結果
+### 本機結果（2026-12-17）
 
-- [完整回歸輸出](discord-results.txt) 共 87 項通過，含 9 項 Discord 模擬、1 項包裝整套 Worker RPC 情境的測試，以及 1 項實際 Worker 經 PostgREST 恢復量測的測試。沒有跳過，另有一項 Starlette／AnyIO 棄用警告。涵蓋傳送前斷線、已送達但回執遺失、超時提醒、他人操作、按鈕重送、拒絕與補水。
-- [Worker 逐項結果](worker-results.txt) 採用 [97dce67](https://github.com/bambamboo0321/AIOT-final/tree/97dce67456189cf6ef0893fee63bc80e3e6025aa/hardware/water_worker) 原有 14 個 FSM 情境。FakeServer、本機實驗 FastAPI＋PostgreSQL、FastAPI＋PostgREST 16.8＋PostgreSQL 各通過 14/14。三輪使用同一組案例，不能加總為不同測試。新版已驗證 9.999 g 不記、10 g 記錄與 600 g 無上限。
-- 另跑上游 test_runtime.py 和 lab_check.py，16/16 通過。新增的 RPC 測試使用 Worker 真實用戶端與磁碟佇列，模擬換回 T1 後斷線、重啟與重送。只產生一筆 150 mL pending 和一則給 T1 的模擬私訊。此案例包含在上述 87 項內。
-- 只從 Git 取出固定提交的 FSM、FakeServer、執行模組和測試到暫存目錄。後兩輪替換 FakeServer 的建構方式，保留原狀態機和斷言。轉接器把測試代號映射到 UUID，使用本機時間，並在暫存庫模擬跨日、基準遺失和解除綁定。未測 GPIO、真實網路 Worker 或正式 Supabase。未提供 POSTGREST_BIN 時會跳過三項 HTTP 整合測試。
+- [完整回歸輸出](receiver-local-results.txt) 共 124 項通過，沒有跳過。Starlette 使用 AnyIO 舊別名，出現一項棄用警告。測試涵蓋舊回執升級、按鈕授權、重送、換人後按鈕失效與取消／放回兩種先後順序。
+- [Worker 8f6efaa 逐項結果](worker-8f6efaa-results.txt) 包含 FakeServer 和實驗 FastAPI＋PostgreSQL 各 16/16 個 FSM 情境，以及 22 項上游執行、模擬讀值、即時傳輸與實驗 API 測試。完整回歸中的 test_upstream_rpc 另用 PostgREST＋PostgreSQL 通過同一組 16 個情境，不重複加總。
+- test_cancel_then_worker_reestablishes_baseline 透過本機 FastAPI、PostgREST、暫存 PostgreSQL 與 Worker 磁碟佇列驗證[取消契約](../../contracts/h4-notifications.md)。450 g 拿起後取消，放回 300 g 的舊事件被拒，重新建立 300 g 基準後再放回 200 g，只產生一筆 100 mL 待確認紀錄及一則模擬私訊。
+- 需有 Git 物件 8f6efaa 和本機 POSTGREST_BIN 才能完整重跑。只從 Git 讀取固定版本到暫存目錄。GPIO、Discord 與即時傳輸使用模擬，不連正式服務。舊版結果可參考 [97dce67](worker-results.txt) 及[早期回歸](discord-results.txt)。
 
 ## App／Discord 共用切換與狀態（2026-12-16 本機提案）
 

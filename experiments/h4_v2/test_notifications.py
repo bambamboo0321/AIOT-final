@@ -22,13 +22,15 @@ OUTSIDER_DID = "999999999999999999"
 
 
 @pytest.fixture()
-def pg_db():
+def pg_db(request):
     with private_cluster() as socket_dir, psycopg.connect(
         host=socket_dir, hostaddr="", user="h4", dbname="postgres", port=5432, autocommit=True
     ) as conn:
         conn.execute(LEGACY.read_text())
         conn.execute((MIGRATIONS / "20261216_h4_sessions.sql").read_text())
         conn.execute((MIGRATIONS / "20261216_h4_notifications.sql").read_text())
+        if getattr(request, "param", None) != "legacy":
+            conn.execute((MIGRATIONS / "20261217_h4_notification_guards.sql").read_text())
         u1 = conn.execute(
             "SELECT id FROM public.app_users WHERE discord_user_id=%s", (U1_DID,)
         ).fetchone()[0]
@@ -128,6 +130,9 @@ def test_suspended_event_not_reminded_and_switch_notice_dispatched(pg_db):
 def test_reminder_buttons_continue_cancel_idempotency_and_authorization(pg_db):
     conn, _u1, _u2 = pg_db
     eid = _setup_collecting_event(conn, minutes_ago=12)
+
+    conn.execute("SELECT h4_tick()")
+    conn.execute("SELECT h4_outbox_ack(%s)", (f"remind:{eid}",))
 
     def call_action(did, rid, event_id, action):
         return conn.execute(
@@ -356,3 +361,102 @@ def test_receiver_app_routes_h4_reminder_buttons_with_ed25519(monkeypatch):
         f"/internal/discord/h4/events/{eid}/continue",
         f"/internal/discord/h4/events/{eid}/cancel",
     ]
+
+
+def test_action_requires_delivery_and_scopes_replay(pg_db):
+    db, _, _ = pg_db
+    eid = _setup_collecting_event(db)
+    rid = uuid4()
+    db.execute("SET ROLE service_role")
+
+    def act(user, event, action):
+        return db.execute("SELECT h4_event_action(%s,%s,%s,%s)",
+                          (user, rid, event, action)).fetchone()[0]
+
+    db.execute("SELECT h4_tick()")
+    assert act(U1_DID, eid, 'cancel') == {"error": "EXPIRED"}
+    db.execute("SELECT h4_outbox_ack(%s)", (f"remind:{eid}",))
+    first = act(U1_DID, eid, 'cancel')
+    assert first["outcome"] == "cancelled" and act(U1_DID, eid, 'cancel') == first
+    assert act(U2_DID, eid, 'cancel') == {"error": "FORBIDDEN"}
+    assert act(U1_DID, uuid4(), 'cancel') == {"error": "IDEMPOTENCY_CONFLICT"}
+    assert act(U1_DID, eid, 'continue') == {"error": "IDEMPOTENCY_CONFLICT"}
+    from .test_postgrest import write
+    assert write(db, "complete", event_id=str(eid), weight_after_g=300)["error"] == "EVENT_CONFLICT"
+    session = db.execute("SELECT session_id FROM h4.binding").fetchone()[0]
+    assert db.execute("SELECT baseline_g FROM h4.binding").fetchone() == (None,)
+    assert write(db, "start", event_id=str(uuid4()), event_type="drink_candidate", expected_version=1,
+                 expected_session_id=str(session), weight_before_g=300)["error"] == "NO_BASELINE"
+    assert write(db, "baseline", request_id=str(uuid4()), expected_version=1, weight_g=300) == {"resumed": None}
+    new = str(uuid4())
+    assert write(db, "start", event_id=new, event_type="drink_candidate", expected_version=1,
+                 expected_session_id=str(session), weight_before_g=300)["state"] == "collecting"
+    assert write(db, "complete", event_id=new, weight_after_g=200)["amount_ml"] == 100
+    db.execute("RESET ROLE")
+    assert db.execute("SELECT source_event_id::text FROM water_records WHERE source='sensor'").fetchall() == [(new,)]
+
+
+def test_switch_invalidates_sent_button(pg_db):
+    db, _, _ = pg_db
+    eid = _setup_collecting_event(db)
+    db.execute("SELECT h4_tick()")
+    db.execute("SELECT h4_outbox_ack(%s)", (f"remind:{eid}",))
+    db.execute("SELECT h4_switch(NULL,%s,%s,1)", (U2_DID, uuid4()))
+    assert db.execute("SELECT h4_event_action(%s,%s,%s,'cancel')",
+                      (U1_DID, uuid4(), eid)).fetchone()[0] == {"error": "EXPIRED"}
+    assert db.execute("SELECT state FROM h4.water_events").fetchone() == ("suspended",)
+
+
+def test_discord_nonce_and_missing_ack(monkeypatch):
+    import h4_dispatch
+    payloads = []
+
+    def fake(url, headers, body):
+        if url.endswith("/messages"):
+            payloads.append(body)
+        return {"id": U1_DID}
+
+    monkeypatch.setattr(h4_dispatch, "_http_json", fake)
+    for key in ["remind:a", "remind:a", "switch:b"]:
+        h4_dispatch.send_discord_dm("synthetic", U1_DID, "@everyone", None, key)
+    a, b, c = payloads
+    assert a == b and a["nonce"] != c["nonce"] and a["enforce_nonce"]
+    assert a["allowed_mentions"] == {"parse": []}
+    item = dict(kind="remind", notice_key="remind:a", event_id="a", recipient_discord_id=U1_DID)
+    result = h4_ui.dispatch_outbox_once(lambda: [item], lambda *args: None,
+                                       lambda key: (_ for _ in ()).throw(TimeoutError()))
+    assert result == {"failed": ["remind:a"], "delivered": []}
+
+
+@pytest.mark.parametrize("pg_db", ["legacy"], indirect=True)
+def test_upgrade_preserves_existing_receipt_and_rechecks_actor(pg_db):
+    db, _, _ = pg_db
+    eid = _setup_collecting_event(db)
+    rid = uuid4()
+    db.execute("SELECT h4_tick()")
+    db.execute("SELECT h4_outbox_ack(%s)", (f"remind:{eid}",))
+
+    def cancel(did):
+        return db.execute("SELECT h4_event_action(%s,%s,%s,'cancel')", (did, rid, eid)).fetchone()[0]
+
+    original = cancel(U1_DID)
+    assert original["outcome"] == "cancelled"
+    db.execute((MIGRATIONS / "20261217_h4_notification_guards.sql").read_text())
+    db.execute("SET ROLE service_role")
+    assert cancel(U1_DID) == original
+    assert cancel(U2_DID) == {"error": "FORBIDDEN"}
+    assert db.execute("SELECT count(*) FROM h4.receipts WHERE request_id=%s", (rid,)).fetchone() == (1,)
+
+
+def test_complete_before_cancel_keeps_pending(pg_db):
+    from .test_postgrest import write
+    db, _, _ = pg_db
+    eid = _setup_collecting_event(db)
+    db.execute("SELECT h4_tick()")
+    db.execute("SELECT h4_outbox_ack(%s)", (f"remind:{eid}",))
+    assert write(db, "complete", event_id=str(eid), weight_after_g=300)["outcome"] == "pending"
+    assert db.execute("SELECT h4_event_action(%s,%s,%s,'cancel')",
+                      (U1_DID, uuid4(), eid)).fetchone()[0] == {"error": "EXPIRED"}
+    assert db.execute("SELECT status, amount_ml FROM water_records WHERE source_event_id=%s",
+                      (eid,)).fetchall() == [("pending", 150)]
+    assert db.execute("SELECT baseline_g FROM h4.binding").fetchone() == (300,)
