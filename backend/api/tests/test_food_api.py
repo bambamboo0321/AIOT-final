@@ -713,6 +713,26 @@ def test_ai_estimate_is_cached_and_stored(env, seeded):
     assert row == (U[1], True)
 
 
+def test_ai_estimate_rate_limit_counts_groq_calls_only(env, seeded):
+    """6 Groq calls per user per minute (FOOD_ESTIMATE_RATE_PER_MIN); cache hits and other users are free."""
+    first = None
+    for i in range(6):
+        name, r = estimate(env, f"限流{uuid4().hex[:6]}", "cooked")
+        assert r.status_code in (200, 429), r.text
+        if r.status_code == 429:  # earlier tests of this user already used part of the minute
+            break
+        first = first or (name, r.json())
+    name, r = estimate(env, f"限流{uuid4().hex[:6]}", "cooked")
+    assert r.status_code == 429 and r.json()["detail"] == "RATE_LIMITED"
+    calls = len(env.groq_calls)
+    if first:  # the cache is not rate limited
+        again = env.call(1, "POST", "/ai-estimate", {"name": first[0], "state": "cooked"})
+        assert again.status_code == 200 and again.json() == first[1]
+        assert len(env.groq_calls) == calls
+    other = env.call(2, "POST", "/ai-estimate", {"name": f"限流{uuid4().hex[:6]}", "state": "cooked"})
+    assert other.status_code == 200
+
+
 def test_ai_estimate_failures(env, seeded, monkeypatch):
     name = f"測{uuid4().hex[:8]}"
     env.groq_answer = {"recognized": False, "confidence": "low", "per_100g": {}}

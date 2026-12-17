@@ -127,6 +127,7 @@ Supabase：food_records、food_catalog、food_ai_estimates、food_container_type
 - `state` 必填：`raw`（生）／`cooked`（熟）／`dried`（乾燥）／`na`（不適用，例如飲料、便當）；後端組成 `樹豆（乾燥）` 再呼叫 `estimate_per_100g`。
 - 回 200：`{"estimate_id", "name", "per_100g": {kcal, protein_g, fat_g, carb_g}, "confidence", "needs_review", "model", "prompt_version"}`。
 - `EstimateRejected` → 422 `{"detail": "ESTIMATE_REJECTED", "reason": "…"}`（`reason` 如 如 `NOT_RECOGNIZED`、`ENERGY_INCONSISTENT`、酒類被擋；`UPSTREAM_*`（Groq 連不上、429、金鑰錯）和沒設 `GROQ_API_KEY` 改回 503 `ESTIMATE_UNAVAILABLE`，不透露原因）；App 改走手動輸入。名稱經 NFKC 正規化（全形括號會變半形）。
+- 每位使用者每分鐘最多 `FOOD_ESTIMATE_RATE_PER_MIN` 次實際呼叫 Groq，超過 → 429 `RATE_LIMITED`；命中快取不計次。計數在單一 api 容器的記憶體內，重啟歸零。
 - 結果存進 `food_ai_estimates`（主鍵 = 模組的快取鍵 `prompt_version:model:name`），同一名稱不再呼叫 Groq。
 - `GROQ_API_KEY` 由 `pi` 放在 Pi 的 secrets，不進程式碼或 GitHub。
 
@@ -272,7 +273,7 @@ Supabase：food_records、food_catalog、food_ai_estimates、food_container_type
 | 413 | `PHOTO_TOO_LARGE` | 照片超過上限 | 縮小後重試 |
 | 415 | `PHOTO_UNSUPPORTED` | 不是 JPEG／PNG／WebP | 換一張 |
 | 422 | `PHOTO_REJECTED` | 模型輸出不合格 | 改用手動搜尋 |
-| 429 | `RATE_LIMITED` | 照片辨識太頻繁 | 稍後再試 |
+| 429 | `RATE_LIMITED` | 照片辨識或 AI 估算太頻繁 | 稍後再試 |
 | 503 | `ESTIMATE_UNAVAILABLE` | Groq 無法連線、429 | 稍後再試或手動輸入 |
 | 403 | `INVALID_ORIGIN` | 寫入請求的 `Origin` 不是 Web App（與 H4 相同） | — |
 | 503 | `TEMPORARILY_UNAVAILABLE` | 資料庫或 H4 查詢失敗 | 稍後再試 |
@@ -291,7 +292,8 @@ Supabase：food_records、food_catalog、food_ai_estimates、food_container_type
 | `FOOD_PHOTO_EFFORT` | `none` | Groq `reasoning_effort` |
 | `FOOD_PHOTO_PROMPT_VERSION` | `photo-v2` | 選用的 prompt |
 | `FOOD_PHOTO_MAX_BYTES` | 4194304 | 照片上限（App 上傳前先縮圖） |
-| `FOOD_PHOTO_RATE_PER_MIN` | 6 | 每位使用者每分鐘次數（Illustrative） |
+| `FOOD_PHOTO_RATE_PER_MIN` | 6 | 每位使用者每分鐘照片辨識次數（Illustrative） |
+| `FOOD_ESTIMATE_RATE_PER_MIN` | 6 | 每位使用者每分鐘 `/ai-estimate` 實際呼叫 Groq 的次數；命中快取不算（Illustrative） |
 | `FOOD_PENDING_DAYS` | 7 | `GET /today` 列出最近幾天內的 `incomplete`（待補）紀錄 |
 
 ## 10. 驗收案例

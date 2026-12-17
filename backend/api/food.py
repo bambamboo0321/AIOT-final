@@ -49,6 +49,7 @@ DEFAULTS = {
     "FOOD_PHOTO_PROMPT_VERSION": "photo-v2",
     "FOOD_PHOTO_MAX_BYTES": 4 * 1024 * 1024,
     "FOOD_PHOTO_RATE_PER_MIN": 6,
+    "FOOD_ESTIMATE_RATE_PER_MIN": 6,   # /ai-estimate calls that reach Groq (cache hits are free)
 }
 
 # RPC error code -> HTTP status (food.md section 8)
@@ -114,7 +115,8 @@ def load_params(env=os.environ):
         raise ValueError("FOOD_AFTER_DEADLINE_LOCAL must be HH:MM")
     if p["FOOD_PHOTO_PROMPT_VERSION"] not in food_photo.PROMPTS:
         raise ValueError("FOOD_PHOTO_PROMPT_VERSION is unknown")
-    if p["FOOD_PHOTO_MAX_BYTES"] < 1 or p["FOOD_PHOTO_RATE_PER_MIN"] < 1:
+    if p["FOOD_PHOTO_MAX_BYTES"] < 1 or p["FOOD_PHOTO_RATE_PER_MIN"] < 1 \
+            or p["FOOD_ESTIMATE_RATE_PER_MIN"] < 1:
         raise ValueError("Invalid FOOD_PHOTO_* parameter")
     if p["FOOD_READING_MAX_AGE_S"] <= 0 or p["FOOD_EMPTY_G"] <= 0 or p["FOOD_PENDING_DAYS"] < 1:
         raise ValueError("Invalid FOOD_* parameter")
@@ -345,6 +347,18 @@ def create_food_router(*, db_request, current_user, latest_reading, webapp_origi
             "source": SOURCE_LABEL,
         } for r in rows[:int(limit)]]
 
+    estimate_hits = defaultdict(deque)  # uid -> Groq calls in the last minute (per process)
+
+    def take_slot(hits_by_uid, uid, limit):
+        """Sliding one-minute window per user; 429 RATE_LIMITED when the user is over the limit."""
+        now = clock()
+        hits = hits_by_uid[uid]
+        while hits and now - hits[0] >= 60:
+            hits.popleft()
+        if len(hits) >= limit:
+            raise HTTPException(429, "RATE_LIMITED")
+        hits.append(now)
+
     @router.post("/ai-estimate")
     def ai_estimate(data: EstimateInput, request: Request):
         uid = uid_of(request, write=True)
@@ -359,6 +373,7 @@ def create_food_router(*, db_request, current_user, latest_reading, webapp_origi
             api_key = groq_api_key or os.environ.get("GROQ_API_KEY")
             if not api_key and estimate_transport is None:
                 raise HTTPException(503, "ESTIMATE_UNAVAILABLE")
+            take_slot(estimate_hits, uid, p["FOOD_ESTIMATE_RATE_PER_MIN"])
             try:
                 est = estimate_per_100g(composed, api_key=api_key, model=estimate_model,
                                         transport=estimate_transport)
@@ -378,13 +393,7 @@ def create_food_router(*, db_request, current_user, latest_reading, webapp_origi
     @router.post("/photo-candidates")
     async def photo_candidates(request: Request):
         uid = uid_of(request, write=True)
-        now = clock()
-        hits = photo_hits[uid]
-        while hits and now - hits[0] >= 60:
-            hits.popleft()
-        if len(hits) >= p["FOOD_PHOTO_RATE_PER_MIN"]:
-            raise HTTPException(429, "RATE_LIMITED")
-        hits.append(now)
+        take_slot(photo_hits, uid, p["FOOD_PHOTO_RATE_PER_MIN"])
         mime = request.headers.get("content-type", "").split(";")[0].strip().lower()
         if mime not in food_photo.MIME_SIGNATURES:
             raise HTTPException(415, "PHOTO_UNSUPPORTED")
