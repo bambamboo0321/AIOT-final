@@ -80,6 +80,6 @@ Cloudflare 的 `smartintake` hostname 可在後台刪除。
 
 - api：只更新 `live.py`（PR #26：`EMPTY` 空秤、`SETTLING` 等待穩定、`LOADED` 秤上有東西）。上次 api 部署（`20261216_230723`）後 `backend/api` 只有這個變更。
 - 前端（PR #39，以 `rsync -a --delete` 同步）：「記錄吃前重量」「記錄吃完」只有綁定者、食物秤在線且讀值穩定時可按，否則停用並顯示原因（`web-food-ui.md` 2.1）；已標記紀錄加「取消標記」（`DELETE …/food`，`food.md` 4.3）。
-- 驗證：`/health` 200、`/app/` 200、`/app/api/scales` 401、容器內 `live.py` 含 `EMPTY`、log 四組 routes＋static 皆在、`web-dist` 含新字串 ✅。
+- 驗證：`/health` 200、`/app/` 200、`/app/api/scales` 401、容器內 `live.py` 含 `EMPTY`、log 四組 routes＋static 皆在、`web-dist` 含新字串 ✅；網頁確認食物秤顯示「空秤」、非綁定者「記錄吃前重量」停用 ✅（pi 12-17 18:22）。
 - 註：檢查前端版本不能 grep 函式名稱（build 會壓縮掉），改 grep 畫面文字，例如 `grep -l '已取消標記' web-dist/assets/*.js`。
 - 回滾：`backups/api-pre-food2-20261217_173158.tar.gz`（api、web-dist）、image `api-smartintake-api:pre-food2-20261217_173158`。
