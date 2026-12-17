@@ -13,12 +13,13 @@ export class ApiError extends Error {
   }
 }
 
-async function call(method, path, body) {
+async function call(method, path, body, raw) {
+  // raw = { blob }: send the bytes as they are (photo upload); otherwise JSON.
   const res = await fetch(`${BASE}${path}`, {
     method,
     credentials: "same-origin",
-    headers: body ? { "Content-Type": "application/json" } : undefined,
-    body: body ? JSON.stringify(body) : undefined,
+    headers: raw ? { "Content-Type": raw.blob.type } : body ? { "Content-Type": "application/json" } : undefined,
+    body: raw ? raw.blob : body ? JSON.stringify(body) : undefined,
   });
   if (res.status === 401) throw new AuthError("Not logged in");
   const data = await res.json().catch(() => ({}));
@@ -56,6 +57,8 @@ export const recordAfter = (recordId) =>
 export const cancelRecord = (recordId) => call("DELETE", `/records/${recordId}`);
 export const searchFood = (q) => call("GET", `/search?q=${encodeURIComponent(q)}&limit=20`);
 export const aiEstimate = (name, state) => call("POST", "/ai-estimate", { name, state });
+// Up to 3 candidates {name, state: raw|cooked|dried}; the user must pick one (food.md 4.4b).
+export const photoCandidates = (blob) => call("POST", "/photo-candidates", null, { blob });
 export const tagFood = (recordId, body) => call("PUT", `/records/${recordId}/food`, body);
 export const untagFood = (recordId) => call("DELETE", `/records/${recordId}/food`);
 export const getContainerTypes = () => call("GET", "/container-types");
@@ -74,6 +77,10 @@ export const FOOD_ERRORS = {
   NEGATIVE_AMOUNT: "算出來是負值，請檢查容器重量。",
   FOOD_NOT_FOUND: "找不到這個食品，請重新搜尋。",
   ESTIMATE_REJECTED: "AI 無法估算這個食物，請改用手動輸入。",
+  PHOTO_REJECTED: "照片辨識沒有得到可用的結果，請改用文字搜尋。",
+  PHOTO_TOO_LARGE: "照片太大，請換一張或拍小一點。",
+  PHOTO_UNSUPPORTED: "不支援這種照片格式，請改用 JPEG 或 PNG。",
+  RATE_LIMITED: "照片辨識太頻繁，請稍後再試。",
   ESTIMATE_UNAVAILABLE: "AI 估算暫時無法使用，請稍後再試或手動輸入。",
   VALIDATION_ERROR: "輸入格式不正確。",
   SCALE_OFFLINE: "食物秤離線（超過 2 秒沒有讀值），請檢查秤。",
