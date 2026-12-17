@@ -75,6 +75,17 @@ PYTHONPATH=<本 repo>/hardware python3 -m pytest -q <本 repo>/hardware/water_wo
 - `return`：事件仍在收集中才計算；已暫停則忽略此讀值。
 - 原始差值 ≥ 10 g 才建立紀錄、不設上限，與 pi-57 的 H4 v0.2 API（`feat/h4-water-resume` `7a85e0a`）一致。
 
+## 換人後認回自己的杯子（2026-12-17，PR 待審）
+
+決定：「換成我」維持一個按鈕（`docs/team/h4-decisions.md`「換人按鈕維持一個」）。Worker 補強：
+
+- 記住每位使用者最後的杯子基準（`owner_id → baseline_g`）：只在 Worker 記憶體與本機檔案 `data/water-worker/cup-baselines.json`（600），**不送 API**。放杯取得基準、喝完放回、原地補水時更新；狀態改變時才寫檔（避免頻繁寫 SD 卡）。
+- 換人（版本改變）時秤上有杯子、而且新主人有記住的基準 → 進 `CHECK_OWN_CUP`：連續 3 次穩定讀值與新主人的基準相差 **≤ 2 g** → 視為他沒動過的杯子，直接送 baseline、回到 `CUP_PRESENT`，**第一口照常記錄**。
+- 其他情況照原規則：杯子在秤上就忽略第一次拿起（`IGNORE_NEXT_LIFT`）；穩定前就被拿走也一樣不算喝水。
+- **需要 API 在 binding 回傳 `owner_id`**。目前正式 API 只回 `state、session_id、session_version`，所以部署後在 API 補上之前，行為與現在完全相同（測試 `test_api_without_owner_id_keeps_original_rule`）。
+
+測試：`tests/test_own_cup.py`（A 的杯子沒動、B 只用食物秤、A 換回後喝水記給 A；B 拿走 A 的杯子放自己的杯子；A 換回杯重差 > 2 g；剛好 2 g；穩定前被拿走；記憶寫本機 600、重開後載入、不送 API；API 沒有 owner_id 時維持原規則）。
+
 ## B6 接手指南（切換到新流程）
 
 ### 目前在 Pi 上的狀態（2026-12-16 21:03 確認）
