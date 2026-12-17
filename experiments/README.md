@@ -3,7 +3,7 @@
 | ID | 測試 | 主要 Owner |
 |---|---|---|
 | E1 | HX711 重量精度、穩定性 | A |
-| E2 | 飲水候選事件：Weight Delta／FSM／FSM+Confirmation | A + C |
+| E2 | 飲水候選事件：Weight Delta／FSM／FSM+Confirmation（設計與腳本：[`E2.md`](E2.md)） | A + C |
 | E3 | 三人與兩台秤的 Session 歸屬 | C + B |
 | E4 | 手動紀錄 vs 半自動紀錄效率 | C + 全員 |
 | E5 | ≥30 Agent 工具、數值、來源與安全測試 | B + C |
