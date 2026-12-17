@@ -1,0 +1,145 @@
+{
+  "test": "E1 food scale accuracy",
+  "started_at": "2026-12-17T23:22:56+08:00",
+  "mode": "hardware",
+  "dt_gpio": 17,
+  "sck_gpio": 27,
+  "repeats": 2,
+  "stability": {
+    "samples_per_reading": 5,
+    "sample_interval_s": 0.12,
+    "window": 3,
+    "tolerance_g": 2.0
+  },
+  "items": [
+    {
+      "name": "stapler",
+      "ref_g": 62.6,
+      "ref_source": "kitchen scale 0.1 g"
+    },
+    {
+      "name": "earphones",
+      "ref_g": 105.0,
+      "ref_source": "kitchen scale 0.1 g"
+    },
+    {
+      "name": "wallet",
+      "ref_g": 206.7,
+      "ref_source": "kitchen scale 0.1 g"
+    },
+    {
+      "name": "kettle",
+      "ref_g": 519.5,
+      "ref_source": "kitchen scale 0.1 g"
+    }
+  ],
+  "calibration": {
+    "file": "/home/pi-an/h3-hardware-b/config/food_scale_calibration.json",
+    "sha256": "9508af86a979d1a5884d090b3106a6f08d5368b0855fc73607df4525d39c660a",
+    "offset": 477756.0598608137,
+    "counts_per_gram": 397.4882226980728,
+    "calibration_weight_g": 233.5
+  },
+  "accepted_trials": 8,
+  "redone_trials": 1,
+  "overall": {
+    "net": {
+      "n": 8,
+      "mae_g": 0.09680995580741403,
+      "rmse_g": 0.10565843441079431,
+      "max_abs_error_g": 0.15858899836766938,
+      "bias_g": 0.04762817370321493,
+      "sd_g": 0.100826650852336
+    },
+    "abs": {
+      "n": 8,
+      "mae_g": 0.09921440128143644,
+      "rmse_g": 0.11347581683382617,
+      "max_abs_error_g": 0.21348612181054705,
+      "bias_g": -0.09921440128143644,
+      "sd_g": 0.05887772884274829
+    }
+  },
+  "by_item": {
+    "stapler": {
+      "ref_g": 62.6,
+      "net": {
+        "n": 2,
+        "mae_g": 0.12529660735413728,
+        "rmse_g": 0.1296442174331534,
+        "max_abs_error_g": 0.15858899836766938,
+        "bias_g": 0.12529660735413728,
+        "sd_g": 0.04708255089516524
+      },
+      "abs": {
+        "n": 2,
+        "mae_g": 0.09423155934575078,
+        "rmse_g": 0.09814052994059388,
+        "max_abs_error_g": 0.12165375547021995,
+        "bias_g": -0.09423155934575078,
+        "sd_g": 0.03878084166927922
+      },
+      "mean_measured_g": 62.72529660735414
+    },
+    "earphones": {
+      "ref_g": 105.0,
+      "net": {
+        "n": 2,
+        "mae_g": 0.08915136267889068,
+        "rmse_g": 0.08919430388893579,
+        "max_abs_error_g": 0.09191874026944902,
+        "bias_g": 0.08915136267889068,
+        "sd_g": 0.003913662920774982
+      },
+      "abs": {
+        "n": 2,
+        "mae_g": 0.09934863103615754,
+        "rmse_g": 0.1013501514498854,
+        "max_abs_error_g": 0.11939115358588026,
+        "bias_g": -0.09934863103615754,
+        "sd_g": 0.028344407213986456
+      },
+      "mean_measured_g": 105.08915136267889
+    },
+    "wallet": {
+      "ref_g": 206.7,
+      "net": {
+        "n": 2,
+        "mae_g": 0.07442828898822995,
+        "rmse_g": 0.09098270164000632,
+        "max_abs_error_g": 0.12675688342758917,
+        "bias_g": 0.07442828898822995,
+        "sd_g": 0.07400380795606314
+      },
+      "abs": {
+        "n": 2,
+        "mae_g": 0.03624969248366483,
+        "rmse_g": 0.03933172150157382,
+        "max_abs_error_g": 0.05151219919511618,
+        "bias_g": -0.03624969248366483,
+        "sd_g": 0.02158444398714489
+      },
+      "mean_measured_g": 206.77442828898822
+    },
+    "kettle": {
+      "ref_g": 519.5,
+      "net": {
+        "n": 2,
+        "mae_g": 0.0983635642083982,
+        "rmse_g": 0.10776697124239641,
+        "max_abs_error_g": 0.14239002587612504,
+        "bias_g": -0.0983635642083982,
+        "sd_g": 0.06226281919379848
+      },
+      "abs": {
+        "n": 2,
+        "mae_g": 0.1670277222601726,
+        "rmse_g": 0.17336851759244984,
+        "max_abs_error_g": 0.21348612181054705,
+        "bias_g": -0.1670277222601726,
+        "sd_g": 0.06570209873028765
+      },
+      "mean_measured_g": 519.4016364357916
+    }
+  }
+}
