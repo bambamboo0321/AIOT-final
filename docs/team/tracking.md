@@ -50,7 +50,7 @@
 | B5 | 依新規則處理 #6／#7／#8 | ✅ 12/16 已關閉 |
 | B6 | binding 唯讀端點也接受 `food_scale_01`（新 migration PR）；優先於 B2 | ✅ 12/16 PR #19 合併、正式庫 migration 已套用、api 重建；Pi 上 food_scale_01 binding 200 |
 
-H4 已上線（12/16 21:24，`deploy/h4/README.md` B1–B5）；B6 Worker 切換 ✅ 12/17 22:15（`8f6efaa`，喝水 70 ml 端對端通過；未測換人＋恢復、10 分鐘提醒，留給實機 E3）；Worker 程式已併入 main，先讀 `feat/h4-water-worker` 分支的 `hardware/water_worker/README.md`「B6 接手指南」（感測器已接好）。
+H4 已上線（12/16 21:24，`deploy/h4/README.md` B1–B5）；B6 Worker 切換 ✅ 12/17 22:15（`8f6efaa`，喝水 70 ml 端對端通過；換人＋恢復單人兩帳號通過；未測 10 分鐘提醒、三人 E3）；Worker 程式已併入 main，先讀 `feat/h4-water-worker` 分支的 `hardware/water_worker/README.md`「B6 接手指南」（感測器已接好）。
 水秤 Worker：✅ 12/16 `97dce67`（`feat/h4-water-worker`）接 pi-57 五個端點，對 `7b95da8` 本機 API 端對端 7 情境通過；接感測器與部署待正式 API 上線（交接見 `hardware/water_worker/README.md`）。pi-57 `252feb2` 另以本機 PostgREST 驗證此 Worker 與 Discord 通知模擬。
 
 pi 自己進行中（不交代）：E5 報告加食物 AI 估算、刪 Groq food-eval 金鑰；Supabase Developer 權限：pi-an、pi-57 皆於 12/16 開通（確切時間未記錄）；`feat/food-ai-estimate` 已審（`176c389`，20 項測試通過）並合併進 main（PR #13）。
