@@ -1,0 +1,36 @@
+id,food,state,expected_catalog,search
+01,牛肉麵,熟,,Taiwanese beef noodle soup
+02,滷肉飯,熟,,lu rou fan braised pork rice
+03,小籠包,熟,小籠包,xiaolongbao soup dumplings
+04,珍珠奶茶,熟,"珍珠奶茶(去冰,全糖)",bubble tea pearl milk tea
+05,蚵仔煎,熟,蚵仔煎,oyster omelette Taiwan
+06,雞排,熟,雞排平均值,Taiwanese fried chicken cutlet ji pai
+07,臭豆腐,熟,,stinky tofu
+08,鍋貼,熟,豬肉鍋貼,guotie potstickers
+09,水餃,熟,冷凍豬肉水餃,boiled jiaozi dumplings plate
+10,蔥油餅,熟,蔥油餅,scallion pancake cong you bing
+11,肉圓,熟,肉圓,bawan Taiwanese meatball
+12,蛋餅,熟,,danbing Taiwanese egg crepe
+13,飯糰,熟,糯米飯糰,Taiwanese rice ball fan tuan
+14,刈包,熟,,gua bao Taiwanese pork belly bun
+15,豆漿,熟,豆漿,soy milk glass
+16,油條,熟,油條,youtiao fried dough
+17,茶葉蛋,熟,茶葉蛋平均值,tea egg
+18,粽子,熟,,zongzi sticky rice dumpling
+19,白飯,熟,白飯,bowl of cooked white rice
+20,香蕉,生,北蕉平均值,banana fruit bunch
+21,芭樂,生,芭樂平均值(白肉),guava fruit
+22,蘋果,生,蘋果平均值(混色),red apple fruit
+23,鳳梨,生,鳳梨平均值(雜交種),pineapple fruit
+24,西瓜,生,,watermelon slice
+25,芒果,生,愛文芒果,mango fruit
+26,高麗菜,生,甘藍平均值,cabbage head vegetable
+27,地瓜,熟,,roasted sweet potato
+28,豆腐,生,傳統豆腐,tofu block
+29,番茄,生,紅番茄,tomato fruit
+30,花椰菜,生,花椰菜,cauliflower
+31,芒果乾,乾燥,芒果乾,dried mango slices
+32,白米,生,稉米(台南11號),uncooked white rice grains
+33,乾香菇,乾燥,乾香菇平均值,dried shiitake mushrooms
+34,豬血糕,熟,豬血糕,pig blood cake Taiwan
+35,鳳梨酥,熟,鳳梨酥,Taiwanese pineapple cake
