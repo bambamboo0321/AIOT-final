@@ -106,6 +106,7 @@ pi 自己進行中（不交代）：E5 報告加食物 AI 估算、刪 Groq food
 | pi-57 | C3 | E3 計算腳本（錯歸率、切換成功率、延遲、缺失／重複／越權） | ✅ 12/17 #32 |
 | pi-57 | C4 | `experiments/E4.md` 實驗設計與記錄表 | ✅ 12/17 #40 |
 | pi-57 | C5 | 報告素材 `docs/report/h4.md` | ⬜ |
+| pi-57 | C6 | 新 migration：binding 回傳 `owner_id`＋水秤日界改 04:00（含邊界測試） | ⬜ 12/17 送出（#52 留言） |
 | pi-an | D1 | `experiments/E2.md`＋Precision／Recall／F1 腳本 | ✅ 12/17 #35 |
 | pi-an | D2 | 食物實機測試清單（food.md F-01…） | ✅ 12/17 #36 |
 | pi-an | D3 | 報告素材 `docs/report/h3.md` | ✅ 12/17 #37 |

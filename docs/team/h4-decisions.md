@@ -99,7 +99,7 @@
 
 - **a. 換人 API 路徑**：採用 `contracts/h4-scales.md` 的四個入口。`owner` 改回傳 `app_users.id`＋顯示名稱，不用實驗用成員代號。
 - **b. 「秤現在是誰的」**：併入查詢 API，不另做一支；加 `device_id` 參數，只讀、不鎖資料列（取代 PR #11 審查第 6 點的「唯讀 RPC」寫法）。
-- **c. 日界與提醒**：日界為 Asia/Taipei 午夜；10 分鐘提醒從拿起時起算；只提醒仍在拿起中的事件，暫停中的事件不提醒（換人時已通知）。
+- **c. 日界與提醒**：日界為 Asia/Taipei **凌晨 04:00**（12-17 pi 改，與食物補記一致；原為午夜）；10 分鐘提醒從拿起時起算；只提醒仍在拿起中的事件，暫停中的事件不提醒（換人時已通知）。
 - **d. 分工**：Worker 以 `event_id`／`request_id` 重送，`device_id` 由設定檔提供（目前只有 `water_scale_01`）；確認私訊由 Worker 發，換人通知與 10 分鐘提醒按鈕由 Discord Receiver 處理。
 - **e. Discord 重送**：`request_id` 由 Discord 互動 ID 以 uuid5 產生，同一互動重送得到同一 ID。
 - **f. Origin 檢查**：比對設定值（如 `WEBAPP_ORIGIN=https://smartintake.bambamboo.xyz`），不使用後端看到的 `base_url`（經 Cloudflare／Nginx 後為 http，會誤判 403）。
