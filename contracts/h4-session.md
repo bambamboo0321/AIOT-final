@@ -25,7 +25,7 @@ Discord 驗簽後從本人身分映射 app_users.id，再驗場域成員，不�
 1. 換人後忽略舊版本、空秤、過渡及不穩樣本。由 Worker 辨識新主人放杯，第一個穩定值成為基準。無基準不得 start。歸屬不明的輸入隔離，不能依接收時的使用者補寫。
 2. 偵測拿起時固定 event_id、device_id、owner、原 session_id/version、前重及起點。換人時 collecting → suspended，不使用下一人的任何讀值。多人可各自有暫停事件，均不擋換人。
 3. 正常放回或當日原主人換回後放回，核對當前版本、原 event_id、主人和穩定放杯訊號。原始 session 快照不變。取第一個穩定值為新基準。前重減放回重量大於零時按 1 g 約 1 mL 建唯一 pending，Discord 送原主人確認／拒絕。超出允許範圍回 out_of_range，實際門檻待 pi 確認。差值 ≤ 0 僅更新基準。所有感測紀錄均須本人確認。
-4. 拿起滿 10 分鐘未放回，發給本人「還在用嗎？」與「還在用／取消這次」。暫定包含 suspended，首次到期提醒一次。還在用保留狀態，取消不建紀錄。按鈕核對 owner 及狀態，不反轉終態。
+4. 拿起滿 10 分鐘未放回，發給本人「還在用嗎？」與「還在用／取消這次」。只提醒 collecting，首次到期提醒一次。還在用保留狀態，取消不建紀錄。按鈕核對 owner 及狀態，不反轉終態。
 5. 暫定以 Asia/Taipei 暫停日為界。午夜仍未恢復的 suspended 標 incomplete。排程與交易均檢查，避免遲到補寫。未暫停的 collecting 不因午夜或滿 10 分鐘作廢。
 6. 14:02 U1 拿起前 450 g。14:05 U2 接手並建立自己基準，通知 U1。15:10 U1 換回，通知 U2，放回 300 g，得到待確認 150 mL，新基準 300 g。
 
@@ -47,7 +47,7 @@ Discord 驗簽後從本人身分映射 app_users.id，再驗場域成員，不�
 |---|---|
 | GET /internal/sensor/devices/{device_id}/binding | state、session_id、session_version。 |
 | POST /internal/sensor/events/start | event_id、device_id、event_type=drink_candidate、expected_session_id、expected_version、weight_before_g、observed_at。201 事件快照；409 UNBOUND／VERSION_CONFLICT。防呆：基準未取得回 409 NO_BASELINE。 |
-| POST /internal/sensor/events/{event_id}/complete | weight_after_g、observed_at。pending 帶 record_id、amount_ml、recipient_discord_id；suspended 不採用舊重量；no_record 帶 refill 或 out_of_range。 |
+| POST /internal/sensor/events/{event_id}/complete | weight_after_g、observed_at。pending 帶 record_id、amount_ml、recipient_discord_id；suspended 不採用舊重量；no_record 帶 refill 或 out_of_range。已取消回 409 EVENT_CONFLICT，Worker 重新取基準，見[取消契約](h4-notifications.md#5-取消後放回杯子worker-8f6efaa)。 |
 | POST /internal/sensor/devices/{device_id}/baseline | request_id、expected_version、weight_g、observed_at。resumed 為 null，或含 event_id、record_id、amount_ml、recipient_discord_id 的物件。恢復無有效差值仍更新基準。 |
 | GET /internal/sensor/events/{event_id} | 狀態與原主人 recipient_discord_id。超過 10 分鐘由 Worker 查詢後提醒。 |
 
@@ -72,7 +72,7 @@ Worker 依回覆向原主人送確認私訊，依 record_id 去重；提醒依 e
 | H4-13 | complete 並發／重送／切換後重送 | 同 record ID，只建一筆，owner 固定 |
 | H4-14 | 拿起後 599、600、601 秒 | 首次滿 10 分鐘提醒本人一次，不作廢。還在用保留，取消不建紀錄 |
 | H4-15 | 無起點或舊版本讀值 | 拒絕或隔離，不得變更新基準 |
-| H4-16 | cancel 與 complete 並發 | 一個終態勝出，不能既取消又建立紀錄 |
+| H4-16 | cancel 與 complete 並發 | 取消先完成則 complete 回 409 EVENT_CONFLICT，重新取基準後才計下一次。放回先完成則取消回 409 EXPIRED |
 | H4-17 | 交易每個寫入階段失敗／程序重啟 | 全部回滾或完整提交，無半份 binding／record |
 | H4-18 | DB 不可用／裝置離線／通知失敗 | 不假成功，權威狀態可恢復查詢；讀值可繼續但不亂建紀錄 |
 | H4-19 | 冒名、非成員、錯誤金鑰或非白名單裝置 | 拒絕，綁定與紀錄不變 |

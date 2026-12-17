@@ -210,7 +210,7 @@ def rest(api, cluster):
 
 
 @pytest.fixture
-def http_api(rest, monkeypatch):
+def http_api(rest, monkeypatch, request):
     port, token = rest
     key = secrets.token_hex(24)
 
@@ -241,6 +241,8 @@ def http_api(rest, monkeypatch):
                        SMARTINTAKE_SENSOR_KEY="worker-key", WEBAPP_ORIGIN=ORIGIN,
                        WEBAPP_SESSION_SECRET=WEB_SECRET, WEBAPP_BASE_URL=ORIGIN,
                        DISCORD_CLIENT_ID="local-only", DISCORD_CLIENT_SECRET="local-only", NO_PROXY="127.0.0.1")
+            if getattr(request, "param", None) == "notifications":
+                env["H4_ENABLED"] = "true"
             with patch.dict(os.environ, env, clear=True):
                 for name in ("app", "webapp", "h4_http", "h4_rpc", "h4_entry"):
                     monkeypatch.setitem(sys.modules, name, None)

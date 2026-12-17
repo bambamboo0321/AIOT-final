@@ -7,6 +7,8 @@ Runs:
 Uses only Python stdlib. Never logs or prints secrets.
 """
 import argparse
+import hashlib
+import re
 import json
 import os
 import sys
@@ -28,14 +30,21 @@ def _http_json(url: str, headers: dict, payload: dict, timeout: float = 5.0) -> 
         return json.load(resp)
 
 
-def send_discord_dm(bot_token: str, recipient_discord_id: str, content: str, components: list | None) -> None:
+def send_discord_dm(bot_token: str, recipient_discord_id: str, content: str, components: list | None, notice_key: str) -> None:
+    if not re.fullmatch(r"[0-9]{17,20}", recipient_discord_id):
+        raise ValueError("Invalid recipient")
     headers = {"Authorization": f"Bot {bot_token}", "User-Agent": "SmartIntake-H4/1.0"}
     ch = _http_json(f"{DISCORD_API}/users/@me/channels", headers, {"recipient_id": recipient_discord_id})
     channel_id = ch["id"]
-    body: dict = {"content": content}
+    if not re.fullmatch(r"[0-9]{17,20}", channel_id):
+        raise ValueError("Invalid channel")
+    body = {"content": content, "allowed_mentions": {"parse": []},
+            "nonce": hashlib.sha256(notice_key.encode()).hexdigest()[:24], "enforce_nonce": True}
     if components:
         body["components"] = components
-    _http_json(f"{DISCORD_API}/channels/{channel_id}/messages", headers, body)
+    sent = _http_json(f"{DISCORD_API}/channels/{channel_id}/messages", headers, body)
+    if not sent.get("id"):
+        raise ValueError("Missing message ID")
 
 
 def run_once(
@@ -43,6 +52,7 @@ def run_once(
     internal_key: str,
     sender,
     http_post=_http_json,
+    *, keyed=False,
 ) -> dict:
     headers = {"X-SmartIntake-Internal-Key": internal_key}
     base = api_base.rstrip("/")
@@ -53,9 +63,11 @@ def run_once(
         return res.get("items", [])
 
     def ack_notice(notice_key: str):
-        http_post(f"{base}/internal/h4/outbox/ack", headers, {"notice_key": notice_key})
+        response = http_post(f"{base}/internal/h4/outbox/ack", headers, {"notice_key": notice_key})
+        if response.get("outcome") != "acked":
+            raise ValueError("Missing acknowledgement")
 
-    dispatch_res = dispatch_outbox_once(fetch_pending, sender, ack_notice)
+    dispatch_res = dispatch_outbox_once(fetch_pending, sender, ack_notice, keyed=keyed)
     return {"tick": tick_res, **dispatch_res}
 
 
@@ -84,9 +96,10 @@ def main(argv: list[str] | None = None) -> int:
     summary = run_once(
         args.api_base,
         internal_key,
-        lambda uid, text, comps: send_discord_dm(bot_token, uid, text, comps),
+        lambda uid, text, comps, key: send_discord_dm(bot_token, uid, text, comps, key),
+        keyed=True,
     )
-    print(json.dumps(summary))
+    print(json.dumps({name: len(summary[name]) for name in ("delivered", "failed")}))
     return 0 if not summary["failed"] else 1
 
 
