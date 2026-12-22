@@ -141,9 +141,9 @@ export function TagSheet({ record, onClose, onSaved, onAuthLost }) {
               onChange={(e) => setQ(e.target.value)} aria-label="搜尋食品" autoFocus />
             <button className="btn btn-dark" disabled={busy || !q.trim()}>搜尋</button>
           </form>
-          <input ref={fileRef} type="file" accept="image/*" capture="environment" hidden onChange={doPhoto} />
+          <input ref={fileRef} type="file" accept="image/*" hidden onChange={doPhoto} />
           <button className="btn btn-light" disabled={busy} onClick={() => fileRef.current?.click()}>
-            {photoBusy ? "辨識中…" : "拍照辨識"}
+            {photoBusy ? "辨識中…" : "拍照或選照片辨識"}
           </button>
           {photoOptions && (
             <div className="stack-10">
