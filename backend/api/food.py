@@ -243,6 +243,16 @@ def create_food_router(*, db_request, current_user, latest_reading, webapp_origi
             raise HTTPException(409, "REQUEST_CONFLICT")
         return present(row, tz)
 
+    def require_open(record_id, uid):
+        """404 / 409 INVALID_STATE for a record that cannot take an after weight."""
+        rpc("food_expire", {"p_uid": uid})  # overdue records leave "open" here
+        rows = db_request("GET", "food_records", {
+            "select": "*", "id": f"eq.{record_id}", "user_id": f"eq.{uid}", "limit": "1"}) or []
+        if not rows:
+            raise HTTPException(404, "NOT_FOUND")
+        if rows[0]["status"] != "open":
+            raise HTTPException(409, "INVALID_STATE")
+
     @router.post("/records", status_code=201)
     def record_before(data: RequestInput, request: Request):
         uid = uid_of(request, write=True)
@@ -259,6 +269,7 @@ def create_food_router(*, db_request, current_user, latest_reading, webapp_origi
         uid = uid_of(request, write=True)
         if (old := replayed("after_request_id", data.request_id, uid, record_id)):
             return old
+        require_open(record_id, uid)  # before the scale (food.md 4.2); the RPC checks again
         weight, version = capture(uid)
         result = rpc("food_after", {
             "p_uid": uid, "p_record_id": str(record_id), "p_request_id": str(data.request_id),
