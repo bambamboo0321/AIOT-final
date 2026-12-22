@@ -46,7 +46,7 @@
 | B1 | 正式版維持 Worker 5 個端點的路徑、回傳欄位、409 代碼與冪等 | ✅ 12/17 正式版照介面上線，Worker 端對端通過 |
 | B2 | 換人通知＋10 分鐘提醒按鈕方案（outbox 派送、`custom_id`、取消呼叫的 API），開新 PR | ✅ 12/16 PR #18 合併並上線 |
 | B3 | `h4_tick` 排程方式提案 | ✅ 12/16 PR #18／#29 tick timer 上線 |
-| B4 | Discord `/water today` 註冊，準備端對端測試 4 組 | ⬜ |
+| B4 | Discord `/water today` 註冊，準備端對端測試 4 組 | ⬜ 期末後（未做） |
 | B5 | 依新規則處理 #6／#7／#8 | ✅ 12/16 已關閉 |
 | B6 | binding 唯讀端點也接受 `food_scale_01`（新 migration PR）；優先於 B2 | ✅ 12/16 PR #19 合併、正式庫 migration 已套用、api 重建；Pi 上 food_scale_01 binding 200 |
 
@@ -101,11 +101,11 @@ pi 自己進行中（不交代）：E5 報告加食物 AI 估算、刪 Groq food
 
 | 誰 | # | 要求 | 狀態 |
 |---|---|---|---|
-| pi-57 | C1 | B4 Discord `/water today` 註冊 | 🟡 12/17 #34 演練與驗收清單已合併 |
+| pi-57 | C1 | B4 Discord `/water today` 註冊 | ⬜ 期末後（未做） |
 | pi-57 | C2 | 更新 `experiments/E3-field.md` 為現行規則（食物吃前／吃後、D3、`/switch-user`、三人成員） | ✅ 12/17 #32 |
 | pi-57 | C3 | E3 計算腳本（錯歸率、切換成功率、延遲、缺失／重複／越權） | ✅ 12/17 #32 |
 | pi-57 | C4 | `experiments/E4.md` 實驗設計與記錄表 | ✅ 12/17 #40 |
-| pi-57 | C5 | 報告素材 `docs/report/h4.md` | ⬜ |
+| pi-57 | C5 | 報告素材 `docs/report/h4.md` | ✅ 12/22 由追蹤對話依 repo 整理 `docs/report/h4.md` |
 | pi-57 | C6 | 新 migration：binding 回傳 `owner_id`＋水秤日界改 04:00（含邊界測試） | ✅ 12/17 #53 合併，待 pi 執行 |
 | pi-an | D1 | `experiments/E2.md`＋Precision／Recall／F1 腳本 | ✅ 12/17 #35 |
 | pi-an | D2 | 食物實機測試清單（food.md F-01…） | ✅ 12/17 #36 |
@@ -116,6 +116,8 @@ pi 自己進行中（不交代）：E5 報告加食物 AI 估算、刪 Groq food
 12/17 #55（api 連 Supabase 失敗重試一次）已合併並部署。pi-an：E1 最低版（#56，n=8）、F-01～F-13 場測（#48／#51／#54），F-10 待 12/18 04:00 後。
 
 12/18 00:20 pi 暫停（額度），剩餘工作交給 pi-57（B4、C5、實機 E3＋10 分鐘提醒＋04:00 跨日、E2／E4）與 pi-an（F-10、E3 食物部分、h3 定稿）；pi 回來後：E5 回歸測試、26.3 ml 待確認紀錄、報告簡報。
+
+12/22 期末前收尾：未完成並列為「期末後／未做」——實機 E2、E3、E4，水秤 E1，E5 回歸測試，F-10，照片實拍驗證；報告與簡報照實標示。
 
 PR #2（H3）已看過：GPIO guard 擋 5/6、測試完整 👍。
 12/16 已合併 PR #2 進 main（`4bf6e33`）；合併前在 `cbbc64a`＋最新 main 本機實跑 31 個 unittest 通過。
