@@ -173,7 +173,7 @@ export default function Food({ onAuthLost }) {
       </section>
 
       <section className="card stack-10">
-        <div className="muted small">拍照辨識</div>
+        <div className="muted small">照片辨識</div>
         <div className="muted small">在「標記食物」面板裡（記錄吃前重量後會自動打開，或在紀錄上按「標記」）。AI 給最多 3 個候選，<b>一定要點選確認</b>，可能會認錯；照片只用來辨識，不會儲存。</div>
       </section>
 
