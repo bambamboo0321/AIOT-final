@@ -213,7 +213,7 @@ case,step,time,operator,screen_message,record_id,db_status,before_g,after_g,eate
 | F-13（U2 = `bambamboo` 開 U1 紀錄 `83eede9e` 的網址） | 2026-12-17 晚 | 網址回 `{"detail":"NOT_FOUND"}`；U2 飲食頁「今天還沒有完成的紀錄。」 | `83eede9e` | 看不到任何欄位 | 通過（狀態碼未回報；只看飲食頁今日區，U2 自己沒有紀錄） |
 | F-10-1 留 `open` | 22:07 | 4 筆 `open`，`deadline_at` = 12/18 04:00 | `aadeb739`、`69403903`、`ec5fa5b7`、`83eede9e` | before 677.5～677.6 g | 通過 |
 | F-10-2 逾期 | 12-19 | 4 筆變 `incomplete`，首頁「4 筆待補記」；待補記只有「補記」「刪除」，沒有「記錄吃完」（畫面 12-22 看） | 同上 4 筆 | — | 通過 |
-| F-10-3 逾期後送 `…/after` | 12-22 | 秤上 12 g、`pi-an` 是使用者：409 `INVALID_STATE`，紀錄仍 `incomplete`、`after_g` 空 | `aadeb739` | before 677.6 | 通過（空秤時回 422，見 4.3） |
+| F-10-3 逾期後送 `…/after` | 12-22 | 讀值 12 g（**秤上其實沒放東西**，見 4.4）、`pi-an` 是使用者：409 `INVALID_STATE`，紀錄仍 `incomplete`、`after_g` 空 | `aadeb739` | before 677.6 | 通過（空秤時回 422，見 4.3） |
 | F-10-4a 補記：選容器種類（木盒 71.5） | 12-22 | 200，`complete`，`eaten_basis = container_type` | `aadeb739` | eaten 606.1 = 677.6 − 71.5 | 通過 |
 | F-10-4b 補記：輸入容器重量 71.5 | 12-22 | 200，`complete`，`eaten_basis = container_weight` | `69403903` | eaten 606.0 = 677.5 − 71.5 | 通過 |
 | F-10-4c 補記：容器很輕，忽略 | 12-22 | 200，`complete`，`eaten_basis = ignore_container` | `ec5fa5b7` | eaten 677.5 = 吃前 | 通過 |
@@ -243,6 +243,12 @@ AI 估算（Groq）共呼叫 2 次（含一次 503），第二次同名「雞腿
 
 - 不是秤的使用者 → 409 `NOT_SCALE_OWNER`（12-19 實測）
 - 空秤 → 422 `SCALE_EMPTY`（12-19 實測）
-- 秤上有東西且穩定 → 409 `INVALID_STATE`（12-22 實測）
+- 讀值 ≥ 5 g 且穩定 → 409 `INVALID_STATE`（12-22 實測）
 
 三種情況紀錄都沒有被改。畫面上逾期紀錄沒有「記錄吃完」按鈕，使用者碰不到這個順序。要改契約或改實作，由 `pi` 決定。
+
+### 4.4 空秤讀值偏到 12 g
+
+12-22 做 F-10-3 時網頁顯示「秤上有東西 12 g」，使用者事後說秤上沒有東西。同一天稍後（下午 4:21）重新看是「空秤 2 g」，中間會跳「等待穩定」。原因沒查（零點漂移、秤盤被碰、或其他都有可能）。
+
+影響：`SCALE_EMPTY` 的門檻是 5 g，空秤偏到 5 g 以上時，沒放東西也能建立「吃前」紀錄。F-10 的結果不受影響（`INVALID_STATE` 與讀值大小無關）。
