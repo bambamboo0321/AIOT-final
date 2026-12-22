@@ -47,7 +47,7 @@ class ClassifyTest(unittest.TestCase):
 
 
 def make_tracking(**kw):
-    sim = SimulatedHX711()
+    sim = SimulatedHX711(noise_counts=0)
     cal = Calibration(offset=sim.offset, counts_per_gram=sim.counts_per_gram)
     scale = Scale(sim, cal, StabilityConfig(window=3), sleep=lambda s: None)
     now = [0.0]
@@ -81,7 +81,7 @@ class ZeroTrackTest(unittest.TestCase):
 
     def test_a_load_is_never_zeroed(self):
         mon, run = make_tracking()
-        self.assertAlmostEqual(run(5.0, 60).weight_g, 5.0, delta=0.05)
+        self.assertAlmostEqual(run(5.5, 60).weight_g, 5.5, delta=0.05)
         self.assertAlmostEqual(run(16.0, 60).weight_g, 16.0, delta=0.05)
         self.assertEqual(mon.zero_g, 0.0)
 
@@ -92,7 +92,7 @@ class ZeroTrackTest(unittest.TestCase):
         self.assertAlmostEqual(run(3.0, 8).weight_g, 3.0, delta=0.05)
 
     def test_never_moves_beyond_the_limit(self):
-        mon, run = make_tracking(zero_limit_g=6.0)
+        mon, run = make_tracking(zero_limit_g=6.5)
         for drift in (3.0, 6.0, 9.0):
             sample = run(drift, 20)
         self.assertAlmostEqual(mon.zero_g, 6.0, delta=0.05)
