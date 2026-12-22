@@ -418,6 +418,20 @@ def test_f10_overdue_becomes_incomplete(env):
     assert code(env.after(1, rec["id"])) == (409, "INVALID_STATE")
 
 
+def test_after_checks_the_record_before_the_scale(env):
+    """An overdue or unknown record answers for itself, whatever the scale or its owner says."""
+    env.switch(1)
+    env.reading(500)
+    rec = env.before(1).json()
+    overdue(env, rec["id"])
+    env.reading(0)                                               # empty scale
+    assert code(env.after(1, rec["id"])) == (409, "INVALID_STATE")
+    assert code(env.after(1, uuid4())) == (404, "NOT_FOUND")
+    env.switch(2)                                                # no longer the owner
+    assert code(env.after(1, rec["id"])) == (409, "INVALID_STATE")
+    assert code(env.after(2, rec["id"])) == (404, "NOT_FOUND")   # someone else's record
+
+
 def test_f10_after_checks_the_deadline_itself(env):
     """No read in between: the after call alone moves it to incomplete and refuses."""
     env.switch(1)
