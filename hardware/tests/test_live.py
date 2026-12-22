@@ -46,6 +46,64 @@ class ClassifyTest(unittest.TestCase):
         self.assertEqual(classify(5.0, True, empty_g=5.0), LOADED)
 
 
+def make_tracking(**kw):
+    sim = SimulatedHX711()
+    cal = Calibration(offset=sim.offset, counts_per_gram=sim.counts_per_gram)
+    scale = Scale(sim, cal, StabilityConfig(window=3), sleep=lambda s: None)
+    now = [0.0]
+    mon = LiveMonitor(scale, clock=lambda: now[0], **kw)
+
+    def run(load_g, seconds):
+        """Hold a load for ``seconds``, one reading a second; return the last sample."""
+        sim.set_load_g(load_g)
+        for _ in range(seconds):
+            now[0] += 1.0
+            sample = mon.step()
+        return sample
+
+    return mon, run
+
+
+class ZeroTrackTest(unittest.TestCase):
+    def test_empty_scale_is_rezeroed_after_the_hold(self):
+        _, run = make_tracking()
+        self.assertAlmostEqual(run(3.0, 8).weight_g, 3.0, delta=0.05)  # not yet 10 s
+        self.assertAlmostEqual(run(3.0, 10).weight_g, 0.0, delta=0.05)
+
+    def test_follows_slow_drift_past_the_window(self):
+        mon, run = make_tracking()
+        for drift in (3.0, 6.0, 9.0, 12.0):
+            sample = run(drift, 20)
+        self.assertEqual(sample.state, EMPTY)
+        self.assertAlmostEqual(sample.weight_g, 0.0, delta=0.05)
+        self.assertAlmostEqual(mon.zero_g, 12.0, delta=0.05)
+        self.assertAlmostEqual(run(12.0 + 200.0, 5).weight_g, 200.0, delta=0.05)
+
+    def test_a_load_is_never_zeroed(self):
+        mon, run = make_tracking()
+        self.assertAlmostEqual(run(5.0, 60).weight_g, 5.0, delta=0.05)
+        self.assertAlmostEqual(run(16.0, 60).weight_g, 16.0, delta=0.05)
+        self.assertEqual(mon.zero_g, 0.0)
+
+    def test_a_load_restarts_the_timer(self):
+        _, run = make_tracking()
+        run(3.0, 9)
+        run(100.0, 4)
+        self.assertAlmostEqual(run(3.0, 8).weight_g, 3.0, delta=0.05)
+
+    def test_never_moves_beyond_the_limit(self):
+        mon, run = make_tracking(zero_limit_g=6.0)
+        for drift in (3.0, 6.0, 9.0):
+            sample = run(drift, 20)
+        self.assertAlmostEqual(mon.zero_g, 6.0, delta=0.05)
+        self.assertAlmostEqual(sample.weight_g, 3.0, delta=0.05)
+
+    def test_off_when_hold_is_zero(self):
+        mon, run = make_tracking(zero_track_s=0)
+        self.assertAlmostEqual(run(3.0, 60).weight_g, 3.0, delta=0.05)
+        self.assertEqual(mon.zero_g, 0.0)
+
+
 class LiveMonitorTest(unittest.TestCase):
     def test_settles_after_window_and_tracks_load(self):
         sim, mon = make_monitor(window=3)

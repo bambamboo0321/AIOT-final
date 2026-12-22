@@ -62,6 +62,7 @@ python3 hardware/scripts/food_scale_cli.py \
 格式見 [`contracts/scale-live.md`](../contracts/scale-live.md) 與 [`contracts/food.md`](../contracts/food.md) 第 2 節。只負責顯示：程式不判斷吃前／吃後，也不建立紀錄；使用者在 App 按「記錄」時，由後端取當下的穩定讀值。
 
 - 每約 0.5 秒讀一次（5 個樣本取中位數）；最近 3 次讀值一致才算穩定，穩定後送濾波後的毛重，不穩定時 `weight_g` 送 `null`。
+- 零點追蹤：空秤（穩定、|讀值| < `--empty-g`）持續 `--zero-track-s` 秒（預設 10，0 = 關閉）就歸零，累計上限 30 g；規則見 `contracts/food.md` 第 2 節。
 - `state`：`EMPTY`（穩定且毛重 < `--empty-g`，預設 5 g）、`SETTLING`（不穩定）、`LOADED`（穩定且有東西）。
 - 每 5 秒查一次 `GET /internal/sensor/devices/{device_id}/binding`，把 `session_version` 當 `binding_version` 一起送；查詢失敗或未綁定送 `null`，不沿用舊版本。
 - 送出失敗就丟掉，不重送，單次最多等 1 秒，不影響讀值。值沒變時最多每 0.5 秒送一次。
