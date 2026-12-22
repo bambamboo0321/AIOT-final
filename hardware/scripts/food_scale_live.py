@@ -37,7 +37,7 @@ from smartintake_hw.calibration import Calibration  # noqa: E402
 from smartintake_hw.gpio_guard import PinBusyError, ensure_pins_free  # noqa: E402
 from smartintake_hw.hx711_driver import HX711, HX711Timeout  # noqa: E402
 from smartintake_hw.live import (  # noqa: E402
-    DEFAULT_EMPTY_G, BindingPoller, LiveMonitor, LivePublisher, LiveSample,
+    DEFAULT_EMPTY_G, DEFAULT_ZERO_TRACK_S, BindingPoller, LiveMonitor, LivePublisher, LiveSample,
 )
 from smartintake_hw.scale import Scale, StabilityConfig  # noqa: E402
 from smartintake_hw.simulated import SimulatedHX711  # noqa: E402
@@ -63,6 +63,8 @@ def parse_args(argv=None):
     p.add_argument("--dt", type=int, default=17, help="BCM DT pin (default 17, hardware B)")
     p.add_argument("--sck", type=int, default=27, help="BCM SCK pin (default 27, hardware B)")
     p.add_argument("--empty-g", type=float, default=DEFAULT_EMPTY_G, help="below this gross weight = EMPTY")
+    p.add_argument("--zero-track-s", type=float, default=DEFAULT_ZERO_TRACK_S,
+                   help="re-zero after this long within --empty-g of zero (0 = off)")
     p.add_argument("--tolerance-g", type=float, default=2.0, help="stability tolerance in grams")
     p.add_argument("--sample-interval-s", type=float, default=0.12, help=argparse.SUPPRESS)
     p.add_argument("--readings", type=int, help="stop after this many readings (default: run until Ctrl+C)")
@@ -125,7 +127,7 @@ def main(argv=None) -> int:
     if args.simulate:
         sim = SimulatedHX711()
         cal = Calibration(offset=sim.offset, counts_per_gram=sim.counts_per_gram)
-        monitor = LiveMonitor(Scale(sim, cal, config, sleep=time.sleep), empty_g=args.empty_g)
+        monitor = LiveMonitor(Scale(sim, cal, config, sleep=time.sleep), empty_g=args.empty_g, zero_track_s=args.zero_track_s)
         print("模擬模式：不會使用任何 GPIO。", file=sys.stderr)
         try:
             loop(monitor, args, poller, publisher, sim=sim)
@@ -144,7 +146,7 @@ def main(argv=None) -> int:
 
     try:
         with HX711(dt=args.dt, sck=args.sck) as adc:
-            monitor = LiveMonitor(Scale(adc, cal, config), empty_g=args.empty_g)
+            monitor = LiveMonitor(Scale(adc, cal, config), empty_g=args.empty_g, zero_track_s=args.zero_track_s)
             print(f"硬體模式：DT=GPIO{args.dt}, SCK=GPIO{args.sck}", file=sys.stderr)
             loop(monitor, args, poller, publisher)
     except KeyboardInterrupt:

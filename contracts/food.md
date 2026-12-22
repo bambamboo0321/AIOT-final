@@ -59,6 +59,8 @@ Supabase：food_records、food_catalog、food_ai_estimates、food_container_type
 | `SETTLING` | 不穩定 | 等待穩定 |
 | `LOADED` | 穩定且毛重 ≥ `FOOD_EMPTY_G` | 穩定 |
 
+**零點追蹤**（12-22 起）：讀值穩定且與零點差距 < `FOOD_EMPTY_G` 持續 `--zero-track-s`（預設 10 秒，0 = 關閉），就把它當新的零點；累計最多偏離校正值 30 g。只有本來就算「空秤」的讀值會被歸零。零點只存在 Worker 記憶體，重啟後回到校正檔的值；一次跳超過 5 g 的偏移不會被追到，要重新校正。
+
 實作：PR #17（`hardware/smartintake_hw/live.py`、`hardware/scripts/food_scale_live.py`）。綁定查詢失敗或未綁定時 `binding_version` 送 `null`，後端第 3 節第 4 步會拒絕擷取。
 
 食物秤不需要 `NO_OWNER` 等狀態：綁定者由伺服器查詢（`scale-live.md` 第 2 節），Worker 也不判斷吃前、吃後。

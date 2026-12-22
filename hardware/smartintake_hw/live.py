@@ -6,6 +6,8 @@ presses a button. This module:
 
 * turns raw readings into (weight_g or None, stable, state) with the same
   stability rule as ``Scale.wait_for_stable`` (no blocking, one reading a step);
+* follows slow zero drift while the scale is empty (zero tracking), so an empty
+  scale keeps reading about 0 g without anyone recalibrating;
 * polls the H4 binding every few seconds so each reading carries the
   ``binding_version`` it was taken under;
 * posts to ``/internal/scales/live``, fire and forget: a failure is dropped,
@@ -34,6 +36,9 @@ USER_AGENT = "SmartIntake-food-worker/1.0"
 
 # Illustrative, configurable (contracts/food.md section 9: FOOD_EMPTY_G).
 DEFAULT_EMPTY_G = 5.0
+# Zero tracking (contracts/food.md section 2). Illustrative, configurable.
+DEFAULT_ZERO_TRACK_S = 10.0   # this long near zero before it becomes the new zero; 0 = off
+DEFAULT_ZERO_LIMIT_G = 30.0   # never move further than this from the calibration offset
 
 EMPTY = "EMPTY"        # stable, nothing (or almost nothing) on the scale
 SETTLING = "SETTLING"  # not stable yet: weight is not sent
@@ -58,9 +63,16 @@ def classify(weight_g: Optional[float], stable: bool, empty_g: float = DEFAULT_E
 class LiveMonitor:
     """One ``step()`` = one ``Scale.read()``; stable once the last ``window`` readings agree."""
 
-    def __init__(self, scale: Scale, empty_g: float = DEFAULT_EMPTY_G) -> None:
+    def __init__(self, scale: Scale, empty_g: float = DEFAULT_EMPTY_G, *,
+                 zero_track_s: float = DEFAULT_ZERO_TRACK_S, zero_limit_g: float = DEFAULT_ZERO_LIMIT_G,
+                 clock: Callable[[], float] = time.monotonic) -> None:
         self.scale = scale
         self.empty_g = empty_g
+        self.zero_track_s = zero_track_s
+        self.zero_limit_g = zero_limit_g
+        self.zero_g = 0.0  # drift since calibration; lives in memory only, a restart starts at 0
+        self._clock = clock
+        self._near_zero_since: Optional[float] = None
         self._window: Deque[Reading] = deque(maxlen=scale.config.window)
 
     def step(self) -> LiveSample:
@@ -69,8 +81,29 @@ class LiveMonitor:
             return LiveSample(None, False, SETTLING)
         raw = tuple(v for r in self._window for v in r.raw)
         filtered = robust_mean(raw)
-        weight = self.scale.calibration.to_grams(filtered.value)
+        gross = self.scale.calibration.to_grams(filtered.value)
+        weight = self._track_zero(gross)
         return LiveSample(weight, True, classify(weight, True, self.empty_g), len(filtered.rejected))
+
+    def _track_zero(self, gross: float) -> float:
+        """Weight relative to the current zero, moving the zero if the scale has been empty.
+
+        Only readings closer to zero than ``empty_g`` (already treated as "nothing on the
+        scale") can move it, so a real load is never zeroed away. Unstable readings do not
+        restart the timer (an idle scale flickers); a stable load does.
+        """
+        weight = gross - self.zero_g
+        if self.zero_track_s <= 0 or abs(weight) >= self.empty_g:
+            self._near_zero_since = None
+            return weight
+        now = self._clock()
+        if self._near_zero_since is None:
+            self._near_zero_since = now
+        if now - self._near_zero_since < self.zero_track_s or abs(gross) > self.zero_limit_g:
+            return weight
+        self.zero_g = gross
+        self._near_zero_since = now
+        return 0.0
 
 
 # ---------------------------------------------------------------- HTTP
