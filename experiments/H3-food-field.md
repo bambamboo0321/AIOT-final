@@ -1,7 +1,7 @@
 # H3 食物秤實機測試清單與結果（部分已執行）
 
 > 2026-12-17｜`pi-an`（D2）與 Claude｜依 [`contracts/food.md`](../contracts/food.md) 第 10 節 F-01～F-13，與目前的 Web App 飲食頁（`frontend/web/src/pages/Food.jsx`、`FoodSheets.jsx`）。
-> 狀態：**2026-12-17 晚上已在正式站（`https://smartintake.bambamboo.xyz`）用 `pi-an` 帳號執行單人案例**；需要第二個帳號的案例（F-02／03／04／05／13）和需隔天的 F-10 還沒做，見第 3 節結果。同樣的案例已在 `backend/api/tests/test_food_api.py` 用臨時資料庫測過（40 項），這份清單是用真的秤、真的 API、真的 Supabase 再走一次。
+> 狀態：**2026-12-17 晚上已在正式站（`https://smartintake.bambamboo.xyz`）用 `pi-an` 帳號執行單人案例**；F-10 在 12-22 做完；F-02／13 由 `pi` 協助完成，F-03／04／05 未做，見第 3 節結果。同樣的案例已在 `backend/api/tests/test_food_api.py` 用臨時資料庫測過（40 項），這份清單是用真的秤、真的 API、真的 Supabase 再走一次。
 
 ## 0. 開跑前
 
@@ -185,7 +185,7 @@ case,step,time,operator,screen_message,record_id,db_status,before_g,after_g,eate
 | F-07 | 通過 | 422 `AFTER_GT_BEFORE`，紀錄仍 `open`（`7f16d5d8`） |
 | F-08 | 通過 | 步驟 2、3 重送都回同一筆（同 `id`、`after_g` 不變） |
 | F-09 | 未跑 | 選做，跨午夜 |
-| F-10 | 進行中 | 2026-12-17 22:07 留了 4 筆 `open`，等 12/18 04:00 後測 |
+| F-10 | 通過（步驟 1～4） | 12-17 建 4 筆 `open`，12-22 測完；檢查順序與契約不同（見 4.3）；4 筆已刪 |
 | F-11 | 步驟 1、2、4 通過；步驟 3 未測 | 步驟 3 要 confidence 是 high，這次 AI 不夠有把握 |
 | F-12 | 步驟 1、2、3 通過；`ai_estimate_key` 保留未驗 | 沒有資料庫查詢權限 |
 | F-13 | 通過 | U2（`bambamboo`）開 U1 的 `open` 紀錄網址回 `NOT_FOUND`，飲食頁看不到 U1 紀錄；狀態碼 pi 沒回報，只有內容 |
@@ -211,7 +211,13 @@ case,step,time,operator,screen_message,record_id,db_status,before_g,after_g,eate
 | F-02 畫面（U2 = `bambamboo`，U1 = `pi-an` 是綁定者） | 2026-12-17 晚 | 「記錄吃前重量」按鈕灰色停用，文字「目前是「Coffee__YA3」在用秤，先按上方「換成我」才能記錄。」（pi 截圖） | — | 秤上 267 g；`pi-an` 沒有新紀錄 | 通過（畫面層） |
 | F-02 後端（pi 在 Console 直接送 `POST /app/api/food/records`） | 2026-12-17 晚 | 409，`{"detail":"NOT_SCALE_OWNER"}` | — | `pi-an` 的今天／`open` 沒有新紀錄 | 通過 |
 | F-13（U2 = `bambamboo` 開 U1 紀錄 `83eede9e` 的網址） | 2026-12-17 晚 | 網址回 `{"detail":"NOT_FOUND"}`；U2 飲食頁「今天還沒有完成的紀錄。」 | `83eede9e` | 看不到任何欄位 | 通過（狀態碼未回報；只看飲食頁今日區，U2 自己沒有紀錄） |
-| F-10-1 留 `open` | 22:07 | 4 筆 `open`，`deadline_at` = 12/18 04:00 | `aadeb739`、`69403903`、`ec5fa5b7`、`83eede9e` | before 677.5～677.6 g | 進行中 |
+| F-10-1 留 `open` | 22:07 | 4 筆 `open`，`deadline_at` = 12/18 04:00 | `aadeb739`、`69403903`、`ec5fa5b7`、`83eede9e` | before 677.5～677.6 g | 通過 |
+| F-10-2 逾期 | 12-19 | 4 筆變 `incomplete`，首頁「4 筆待補記」；待補記只有「補記」「刪除」，沒有「記錄吃完」（畫面 12-22 看） | 同上 4 筆 | — | 通過 |
+| F-10-3 逾期後送 `…/after` | 12-22 | 秤上 12 g、`pi-an` 是使用者：409 `INVALID_STATE`，紀錄仍 `incomplete`、`after_g` 空 | `aadeb739` | before 677.6 | 通過（空秤時回 422，見 4.3） |
+| F-10-4a 補記：選容器種類（木盒 71.5） | 12-22 | 200，`complete`，`eaten_basis = container_type` | `aadeb739` | eaten 606.1 = 677.6 − 71.5 | 通過 |
+| F-10-4b 補記：輸入容器重量 71.5 | 12-22 | 200，`complete`，`eaten_basis = container_weight` | `69403903` | eaten 606.0 = 677.5 − 71.5 | 通過 |
+| F-10-4c 補記：容器很輕，忽略 | 12-22 | 200，`complete`，`eaten_basis = ignore_container` | `ec5fa5b7` | eaten 677.5 = 吃前 | 通過 |
+| F-10-4d 補記：直接輸入 150 | 12-22 | 200，`complete`，`eaten_basis = manual` | `83eede9e` | eaten 150 | 通過 |
 
 `ec8da3aa` 的重量：吃前 158.3 g、吃後 71.4 g（木盒空重 71.5 g）、吃掉 86.9 g。
 
@@ -229,4 +235,14 @@ AI 估算（Groq）共呼叫 2 次（含一次 503），第二次同名「雞腿
 - 瀏覽器自動化窗格無法回應 `confirm()` 對話框，會自動取消。「取消標記」由使用者在自己的瀏覽器按；「刪除」測試紀錄是對同一個 `DELETE /app/api/food/records/{id}` 直接送請求（結果與按鈕相同，狀態變 `cancelled`）。
 - 別人用同一個帳號測試後，秤的使用者會變成另一個帳號（本次是 `bambamboo`），要按「換成我」換回，否則記錄按鈕會被擋。
 - 連續建立 4 筆吃前時，第 4 筆第一次回 409 `NOT_STABLE`，隔 3 秒重試成功。
-- F-01～F-12 用到的 `pi-an` 測試紀錄（`19b92aa2`、`7f16d5d8`、`ec8da3aa`）都已刪除（`cancelled`），之後整理實驗資料時排除。F-10 的 4 筆留到測完再刪。
+- F-01～F-12 用到的 `pi-an` 測試紀錄（`19b92aa2`、`7f16d5d8`、`ec8da3aa`）都已刪除（`cancelled`），之後整理實驗資料時排除。F-10 的 4 筆已在 12-22 測完後刪除（`cancelled`）。
+
+### 4.3 F-10：檢查順序與契約不同
+
+`contracts/food.md` 4.2 先寫「紀錄必須是登入者自己的且狀態是 `open`，否則 404／409 `INVALID_STATE`」，再寫擷取秤的讀值。實作（`backend/api/food.py` 的 `record_after`）是**先擷取**（檢查秤的使用者、讀秤），**狀態在資料庫 RPC 裡才檢查**。所以對逾期紀錄按「吃完」：
+
+- 不是秤的使用者 → 409 `NOT_SCALE_OWNER`（12-19 實測）
+- 空秤 → 422 `SCALE_EMPTY`（12-19 實測）
+- 秤上有東西且穩定 → 409 `INVALID_STATE`（12-22 實測）
+
+三種情況紀錄都沒有被改。畫面上逾期紀錄沒有「記錄吃完」按鈕，使用者碰不到這個順序。要改契約或改實作，由 `pi` 決定。
