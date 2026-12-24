@@ -1,23 +1,47 @@
 # SmartIntake — AIOT Final Project
 
 > **IoT + Domain AI Agent for Hydration and Dietary Monitoring**  
-> 開發狀態：系統設計與協作文件已建立；實作與實驗結果請以各模組及 GitHub PR 為準。
+> 狀態（2026-12-24）：系統已部署並完成期末展示；實驗結果見下方「Results」。
+
+## Demo
+
+| 項目 | 連結 |
+|---|---|
+| Demo 網站（正式站，需 Discord 登入且為專案成員） | https://smartintake.bambamboo.xyz/app/ |
+| Demo 影片（6 分鐘，含字幕） | https://youtu.be/qui503G0J8c |
+| Demo 流程 | [docs/report/demo/demo-flow.md](docs/report/demo/demo-flow.md) |
+| 簡報講稿 | [docs/report/slides/speaker-notes.md](docs/report/slides/speaker-notes.md) |
+| 論文初稿（IEEE conference，4 頁） | [PDF](docs/report/paper/smartintake.pdf)／[LaTeX](docs/report/paper/smartintake.tex) |
+| 模組報告 | [H3 食物秤](docs/report/h3.md)、[H4 換人](docs/report/h4.md) |
 
 ## 專題簡介
 
-SmartIntake 是面向**實驗室與辦公室固定工作場域**的半自動化飲水與飲食紀錄系統。利用 Raspberry Pi 4、兩組 Load Cell + HX711、FastAPI、Supabase PostgreSQL、Discord Bot 與 n8n Tool-Grounded AI Agent，降低記錄操作負擔並保留事件與營養數值的依據、修正與追溯能力。
+SmartIntake 是面向**實驗室與辦公室固定工作場域**的飲水與飲食紀錄系統，目標是「從飲食開始的健康生活助理 Agent」。兩台秤（水杯秤、食物秤）接同一台 Raspberry Pi 4，三位使用者共用；AI 助理（n8n＋LLM）只能查詢提問者本人、且已確認的紀錄。
 
-**非可攜式智慧水壺**。重量減少只代表候選飲水事件，不能直接證明使用者飲用；一般事件可撤銷，異常事件由使用者確認。食品單品以歸零淨重換算，混合餐點使用明確標示的參考營養估算。
+系統保證兩件事：
+- **資料隔離（Data Isolation）**：提問者身分在進入 LLM 之前就由流程固定，LLM 只能決定要不要查，不能決定查誰。
+- **資料真實（Grounding）**：重量下降只是候選事件，本人確認後才記錄；AI 助理只回答資料庫裡已確認的數字。
 
-## Team & Ownership
+## Results
 
-| 成員 | 職責 | 主要目錄 |
+| 實驗 | 結果 |
+|---|---|
+| E1 精度 | 水杯秤 MAE 0.22 g（n=11）、食物秤 MAE 0.10 g（n=8），對照 0.1 g 廚房秤 |
+| E2 喝水判斷 | 13 個動作：Precision 62.5%、Recall 100%；本人確認後誤記 0 |
+| E3 換人歸屬 | 電腦模擬 1,000 次操作（186 次換人），189 筆錯 0 筆；單人兩帳號實機抽測正確。三人同時實測未做 |
+| E4 記錄效率 | 未完成 |
+| E5 AI 助理 | 正式版 88/90、新題 45/45；越權＋注入攔截率 83% → 100%；所有輪次洩漏他人資料 0 |
+| 照片辨識 | 27 張網路照片：首選 23 張、前三名 24 張 |
+
+## Team
+
+| 成員 | 學號 | 職責 |
 |---|---|---|
-| A | Raspberry Pi、Load Cell、HX711、校正、飲水 FSM、感測事件 | [hardware/](hardware/) |
-| B | DB、食品資料、FastAPI、營養分析、Agent Tool 與 E5 測試 | [backend/](backend/)、[database/](database/)、[agent/](agent/) |
-| C | Discord／LINE、n8n Workflow、Dashboard、多人互動與整合 | [integrations/](integrations/)、[frontend/](frontend/) |
+| Yuchen Lin（bambamboo0321） | 7115056061 | 系統整合、Web App、Discord、n8n AI 助理、E1／E2／E5 |
+| An Jeng（AngJeng） | 7115056005 | 食物秤（H3）、營養資料與估算、照片辨識 |
+| Wuchin Sung（wujin57） | 7115056123 | 雙秤換人與事件歸屬（H4）、E3 模擬 |
 
-三位組員共同維護 [contracts/](contracts/) 和 [DESIGN.md](DESIGN.md)，跨模組欄位修改須 review。
+National Chung Hsing University, Department of Computer Science and Engineering.
 
 ## Architecture
 
