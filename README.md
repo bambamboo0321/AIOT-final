@@ -8,7 +8,7 @@
 | 項目 | 連結 |
 |---|---|
 | Demo 網站（正式站，需 Discord 登入且為專案成員） | https://smartintake.bambamboo.xyz/app/ |
-| Demo 影片（6 分鐘，含字幕） | YouTube 連結待補 |
+| Demo 影片（6 分鐘，含字幕） | https://youtu.be/qui503G0J8c |
 | Demo 流程 | [docs/report/demo/demo-flow.md](docs/report/demo/demo-flow.md) |
 | 簡報講稿 | [docs/report/slides/speaker-notes.md](docs/report/slides/speaker-notes.md) |
 | 論文初稿（IEEE conference，4 頁） | [PDF](docs/report/paper/smartintake.pdf)／[LaTeX](docs/report/paper/smartintake.tex) |
