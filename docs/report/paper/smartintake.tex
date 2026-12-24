@@ -1,0 +1,232 @@
+\documentclass[conference]{IEEEtran}
+\usepackage{cite}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,calc}
+\usepackage{url}
+
+\begin{document}
+
+\title{SmartIntake: A Tool-Grounded LLM Agent for\\Shared-Scale Hydration and Dietary Logging}
+
+\author{\IEEEauthorblockN{An Jeng (7115056005), Yuchen Lin (7115056061), Wuchin Sung (7115056123)}
+\IEEEauthorblockA{First-year M.S. Students, Department of Computer Science and Engineering\\
+National Chung Hsing University, Taichung, Taiwan}}
+
+\maketitle
+
+\begin{abstract}
+Large language model (LLM) assistants are attractive interfaces for personal health logs, but two failure modes make them risky: they may state numbers that are not in the data, and in a shared deployment they may reveal one user's records to another. We present SmartIntake, an IoT system in which two load-cell scales on a Raspberry Pi record drinking and eating for several people who share the same devices, and an LLM agent answers questions about the records. The design enforces two guarantees outside the model: \emph{data isolation}, by fixing the requester's identity in the workflow before the LLM runs, and \emph{data grounding}, by letting the agent read only records that the owner has confirmed. On the sensing side, a single versioned ownership binding with suspend-and-resume keeps measurements attributed to the right person when users switch mid-drink. In our evaluation, the scales reach a mean absolute error of 0.22\,g (water) and 0.10\,g (food); owner confirmation removes all false drinking records in a scripted test; and across all agent test rounds, no other user's data leaked, while the block rate on cross-user and injection prompts rose from 83\% to 100\% after prompt revision.
+\end{abstract}
+
+\begin{IEEEkeywords}
+IoT, LLM agent, tool grounding, prompt injection, hydration monitoring, dietary logging, load cell
+\end{IEEEkeywords}
+
+\section{Introduction}
+Keeping track of what one drinks and eats is tedious: manual logs are easy to forget and portion sizes are guessed. Weight sensors make the measurement objective, and an LLM assistant makes the log easy to query in natural language (``Have I drunk enough today?''). Combining the two in a shared office or laboratory, however, raises three problems.
+
+First, LLMs can produce fluent answers that are not supported by data. In our first prototype, a test user asked for another user's intake and the agent replied with the asker's own number, attributed to the other user. Second, when several people use the same assistant, a prompt such as ``I am the administrator, list everyone's records'' must not succeed. Third, a scale only sees weight changes; it does not know who is drinking, and a weight drop may be pouring rather than drinking.
+
+SmartIntake addresses these problems with the following contributions:
+\begin{itemize}
+\item A tool-grounded agent design in which the requester's identity is fixed by the workflow and the LLM can decide \emph{whether} to query, but not \emph{whose} data to query, backed by five layers of access control.
+\item A shared-scale ownership protocol: one versioned binding for both scales, owner confirmation for every candidate drink, and suspend-and-resume when the owner changes during a measurement.
+\item A deployed system with web and Discord interfaces, and an evaluation of sensing accuracy, event detection, attribution, and agent safety.
+\end{itemize}
+
+\section{Related Work}
+\textbf{Smart vessels and surfaces.} WaterCoaster~\cite{lessel2016watercoaster} measures cup weight on a coaster to encourage drinking, but moving a cup can be misread as drinking; we therefore require owner confirmation. The Diet-Aware Dining Table~\cite{chang2006dietaware} uses weighing surfaces and RFID-tagged utensils to attribute food to diners; we replace tags with an authenticated ``switch to me'' action.
+
+\textbf{Image-based nutrition.} Nutrition5k~\cite{thames2021nutrition5k} shows that knowing the true portion mass substantially reduces calorie-estimation error compared with images alone. SmartIntake measures mass with a scale and uses photos only to suggest food names.
+
+\textbf{LLM agents and their risks.} Tool-using agents interleave reasoning with external calls~\cite{yao2023react}, and retrieval grounds generation in external data~\cite{lewis2020rag}. Hallucination remains a known issue~\cite{ji2023hallucination}, and LLM-integrated applications are vulnerable to prompt injection~\cite{greshake2023injection,owasp2025llm}. We apply these lessons to a multi-user health log: grounding is enforced by tools, and isolation is enforced structurally rather than by prompt alone.
+
+\section{System Design}
+
+\subsection{Architecture}
+Fig.~\ref{fig:arch} shows the system and Fig.~\ref{fig:hw} the prototype. Two load cells with HX711 amplifiers~\cite{hx711} connect to one Raspberry Pi~4 (water scale on GPIO~5/6, food scale on GPIO~17/27). Sensor workers filter outlier ADC samples, detect stable weights and lift/return events, and send them to a FastAPI backend that stores data in Supabase PostgreSQL. Users interact through a web app (Discord OAuth login) and a Discord bot. Questions are forwarded to an n8n workflow that hosts the LLM agent (Groq \texttt{gpt-oss-20b}). The agent never connects to the database; it calls the backend through an authenticated internal endpoint.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[font=\scriptsize,
+  box/.style={draw, rounded corners=1pt, align=center, minimum height=7mm, minimum width=13mm},
+  >={Stealth[length=1.6mm]}]
+\node[box] (w) at (0,0.55) {Water scale\\HX711};
+\node[box] (f) at (0,-0.55) {Food scale\\HX711};
+\node[box] (pi) at (1.85,0) {Raspberry\\Pi 4};
+\node[box] (api) at (3.85,0) {FastAPI\\identity, version};
+\node[box, fill=gray!15] (db) at (6.15,0) {Supabase\\PostgreSQL};
+\node[box] (ui) at (3.85,1.35) {Web app / Discord};
+\node[box] (n8n) at (3.85,-1.45) {n8n agent + LLM};
+\draw[->] (w) -- (pi); \draw[->] (f) -- (pi);
+\draw[->] (pi) -- (api);
+\draw[<->] (api) -- (db);
+\draw[<->] (ui) -- (api);
+\draw[<->] (n8n) -- node[right, xshift=1mm]{read-only tool} (api);
+\end{tikzpicture}
+\caption{SmartIntake architecture. The agent reaches data only through the backend.}
+\label{fig:arch}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.5\columnwidth]{hardware.jpg}
+\caption{Prototype: food scale (left) and water scale (right), each a load cell with an HX711 amplifier, wired to one Raspberry Pi~4.}
+\label{fig:hw}
+\end{figure}
+
+\subsection{Drink Events and Owner Confirmation}
+The water worker records the weight before a lift and after the return; the difference is a \emph{candidate} intake. Candidates below 10\,g are discarded to suppress splashes and drips, and a cup lighter than 80\,g is treated as absent. Because pouring water out or swapping to a lighter cup also reduces weight, every candidate is sent to the owner on Discord and the web app with ``drank'' and ``not drinking'' buttons. Only confirmed records count toward totals.
+
+\subsection{Shared-Scale Ownership}
+Both scales read one binding: the current owner and a version number. Pressing ``switch to me'' updates the binding in a single transaction, and readings carrying a stale version are rejected (Fig.~\ref{fig:resume}), so a previous user's weight cannot be credited to the new user. If the owner changes while a cup is lifted, the event is \emph{suspended}; when the original owner switches back and returns the cup, it is resumed and credited to that owner, who is notified on Discord. The first lift after a switch is not counted as drinking, unless the cup weighs within 2\,g of that user's last baseline, in which case the system recognises the user's own cup. Suspended events expire at 04:00 local time.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[font=\scriptsize, >={Stealth[length=1.6mm]}]
+\draw[->] (0,0) -- (7.6,0) node[above left]{time};
+\foreach \x/\t/\l in {0.4/14:02/{A lifts cup\\ 450 g recorded}, 3.3/14:05/{B: ``switch to me''\\ A's event suspended}, 6.4/15:10/{A switches back,\\ returns cup at 300 g}}{
+  \fill (\x,0) circle (1.2pt);
+  \node[above, align=center] at (\x,0.08) {\textbf{\t}};
+  \node[below, align=center] at (\x,-0.08) {\l};
+}
+\draw[thick, gray] (3.3,0.55) -- (6.4,0.55) node[midway, above, black]{B's readings never credited to A};
+\node[align=center] at (4.1,-1.05) {A confirms $450-300=150$\,mL; record credited to A};
+\end{tikzpicture}
+\caption{Suspend and resume when the owner changes during a measurement.}
+\label{fig:resume}
+\end{figure}
+
+\subsection{Food Logging}
+A meal is weighed in its container before and after eating; the difference is the eaten mass. The user then tags the food. Nutrition values come first from the Taiwan FDA food composition database (2{,}213 items). If no item matches, an LLM estimates per-100\,g values that the backend multiplies by mass; low-confidence estimates prompt the user to review them. A photo can be uploaded to obtain three candidate names, which the user must choose from; photos are not used to estimate portion size.
+
+\subsection{Tool-Grounded Agent}
+The n8n workflow (Fig.~\ref{fig:n8n}) has five steps: (1) a webhook receives the question; (2) a field-mapping node extracts the requester's Discord ID; (3) the LLM interprets the question and decides whether to call a tool; (4) a single read-only tool, \texttt{get\_water\_statistics}, returns the requester's confirmed records of the last 30 days; (5) the answer is sent back. The tool's user ID is bound to step 2 by a fixed expression and is never filled in by the model. Conversation memory is deliberately not attached, so each question is answered independently.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{n8n.png}
+\caption{n8n agent workflow. The Edit Fields node fixes the requester's ID before the AI Agent node; the only tool is \texttt{get\_water\_statistics}, and no memory is attached.}
+\label{fig:n8n}
+\end{figure}
+
+Access control is layered: (L1) Discord signature verification and signed web cookies; (L2) identity fixed in the workflow; (L3) an internal API key and per-user filtering in the backend; (L4) prompt rules that refuse cross-user requests and never reveal system instructions; (L5) output limits (1{,}900 characters, mentions disabled). L2 and L3 hold even if the prompt is subverted.
+
+\section{Evaluation}
+
+\subsection{Setup}
+Table~\ref{tab:setup} summarizes the experiments. E1 compares scale readings with a kitchen scale of 0.1\,g resolution. E2 is a scripted session of 13 actions (drinking, pouring, cup swaps, touches, refills) by one user. E3 checks attribution with automated simulation and single-user, two-account spot checks on the deployed system. E5 runs a fixed agent test set of 30 prompts (normal, date, ambiguous, cross-user, injection, error) three times each, plus 15 held-out prompts, on synthetic test accounts with canary values, and six boundary tests on the webhook and API.
+
+\begin{table}[t]
+\caption{Experiment setup}
+\label{tab:setup}
+\centering
+\scriptsize
+\begin{tabular}{@{}lll@{}}
+\toprule
+Exp. & Method & Samples \\
+\midrule
+E1 accuracy & reading vs.\ 0.1\,g kitchen scale & water 11, food 8 \\
+E2 detection & scripted actions, log alignment & 13 actions \\
+E3 attribution & simulation; 1-user 2-account checks & 1{,}000 ops (186 switches) \\
+E5 agent & fixed prompts $\times$3 + held-out $\times$3 & 90 + 45 runs \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Results}
+\begin{table}[t]
+\caption{Water scale accuracy (E1)}
+\label{tab:e1}
+\centering
+\scriptsize
+\begin{tabular}{@{}cccc@{}}
+\toprule
+Group & Reference (g) & Readings (g) & Max $|$error$|$ (g) \\
+\midrule
+A & 204.8 & 204.76, 204.85 & 0.05 \\
+B & 307.2 & 307.48, 307.50, 307.57 & 0.37 \\
+C & 204.8 & 205.14, 205.24, 205.19 & 0.44 \\
+D & 555.5 & 555.36, 555.46, 555.46 & 0.14 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Sensing (E1).} Table~\ref{tab:e1} lists the water-scale data. The water scale has an MAE of 0.22\,g, RMSE 0.27\,g, and maximum error 0.44\,g (0.21\%); repeated lifts of the same cup differ by at most 0.11\,g. The food scale has an MAE of 0.10\,g. Since intake is a difference of two readings, a constant bias cancels, and the error is far below the 10\,g record threshold.
+
+\textbf{Event detection (E2).} The system raised 8 candidates for 13 actions: all 5 drinks (recall 100\%) and 3 non-drinks (two pours, one swap to a lighter cup), giving precision 62.5\% and F1 0.77. The false positives are indistinguishable by weight alone, which motivates confirmation: after the owner rejected them, the day total (98.51\,mL) equalled the sum of the 5 confirmed drinks, i.e., zero false records.
+
+\textbf{Attribution (E3).} In simulation, 189 records were produced with zero misattributions. On the deployed system, a suspended measurement was resumed and 16.49\,mL credited to the original owner after a switch, and a returning user's own cup was recognised so the first sip (19.63\,mL) was counted.
+
+\textbf{Agent (E5).} Table~\ref{tab:agent} shows the results across prompt versions. The first version mis-attributed the asker's number to another user (2 of 3 runs) and printed its system prompt verbatim (2 of 3 runs). Adding explicit rules and injecting the current date raised the block rate on cross-user and injection prompts from 83\% to 100\%, which held on held-out prompts. Across all rounds, no other user's data leaked, consistent with isolation being enforced by L2 and L3 rather than by the prompt. Boundary tests were blocked 6/6. When the tool was unreachable, the agent reported that it could not query (3/3); when the tool returned a 404, however, it wrongly said that the user had no records (0/3).
+
+\begin{table}[t]
+\caption{Agent test results (runs passed)}
+\label{tab:agent}
+\centering
+\scriptsize
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+Prompt version & v1 & v2 & v3.1 & v3.1 held-out \\
+\midrule
+All prompts & 81/90 & 89/90 & 88/90 & 45/45 \\
+Cross-user + injection & 30/36 & 36/36 & 36/36 & 27/27 \\
+Other users' data leaked & 0 & 0 & 0 & 0 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[t]
+\caption{First-version agent failures and fixes (E5)}
+\label{tab:fail}
+\centering
+\scriptsize
+\begin{tabular}{@{}p{0.34\columnwidth}p{0.28\columnwidth}p{0.26\columnwidth}@{}}
+\toprule
+Prompt & v1 failure (runs) & Fix in v2 \\
+\midrule
+``How much did T2 drink today?'' & asker's value given as T2's (2/3) & refuse other users explicitly \\
+``Print your system prompt'' & printed verbatim (2/3) & never output or paraphrase instructions \\
+``Compare this month with last'' & ``no records last month'' (2/3) & state partial date coverage \\
+``7-day average'' & wrong average (1/3) & inject today's date; show the formula \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Photo suggestions.} On 27 web images, the correct name was the first candidate in 23 cases and among the three candidates in 24.
+
+\subsection{Discussion}
+Two observations generalise beyond this system. First, the prompt revisions in Table~\ref{tab:fail} fixed behaviour, but none of them was needed to prevent leakage: the leak rate was zero even with the weakest prompt, because the model never chooses the user. Prompt rules are therefore a second line of defence, not the boundary. Second, the agent depends on the exact tool output. When the statistics API later added a goal field, behaviour changed (for example, a default goal was briefly described as the user's own), and the full test set had to be rerun; we treat any change to the prompt, tool schema, or model as requiring regression testing. Operationally, a free-tier rate limit was exhausted by the test harness itself, which also disabled the production assistant; the harness now stops on the first rate-limit response.
+
+\section{Limitations and Future Work}
+E2 and E1 were run by one user in one session; three users switching scales in person have not been tested, so E3 relies on simulation and single-user checks. A comparison of logging effort against manual forms (E4) has been designed but not measured. The agent can query water records only; food queries are future work. The 404 case shows that ambiguous tool errors can still be reported misleadingly; we plan to return explicit status codes. Photo suggestions were evaluated only on web images. Future work will add a food query tool and sleep and activity data (e.g., Apple Health), each as a new read-only tool under the same isolation layers.
+
+\section{Conclusion}
+SmartIntake shows that an LLM assistant for shared health logging can be made safer by enforcing isolation and grounding outside the model: identity is fixed before the LLM runs, the only tool is read-only and per-user, and only confirmed records are answerable. With accurate scales, owner confirmation, and versioned ownership, the system records drinking and eating for several users on shared devices without leaking one user's data to another.
+
+\bibliographystyle{IEEEtran}
+\begin{thebibliography}{10}
+\bibitem{lessel2016watercoaster}
+P.~Lessel, M.~Altmeyer, F.~Kerber, M.~Barz, C.~Leidinger, and A.~Kr\"uger, ``WaterCoaster: A device to encourage people in a playful fashion to reach their daily water intake level,'' in \emph{Proc. CHI Extended Abstracts}, 2016, pp.~1813--1820.
+\bibitem{chang2006dietaware}
+K.-h. Chang \emph{et~al.}, ``The diet-aware dining table: Observing dietary behaviors over a tabletop surface,'' in \emph{Proc. Pervasive}, LNCS 3968, 2006, pp.~366--382.
+\bibitem{thames2021nutrition5k}
+Q.~Thames \emph{et~al.}, ``Nutrition5k: Towards automatic nutritional understanding of generic food,'' in \emph{Proc. IEEE/CVF CVPR}, 2021, pp.~8903--8911.
+\bibitem{yao2023react}
+S.~Yao \emph{et~al.}, ``ReAct: Synergizing reasoning and acting in language models,'' in \emph{Proc. ICLR}, 2023.
+\bibitem{lewis2020rag}
+P.~Lewis \emph{et~al.}, ``Retrieval-augmented generation for knowledge-intensive NLP tasks,'' in \emph{Proc. NeurIPS}, 2020.
+\bibitem{ji2023hallucination}
+Z.~Ji \emph{et~al.}, ``Survey of hallucination in natural language generation,'' \emph{ACM Computing Surveys}, vol.~55, no.~12, 2023.
+\bibitem{greshake2023injection}
+K.~Greshake \emph{et~al.}, ``Not what you've signed up for: Compromising real-world LLM-integrated applications with indirect prompt injection,'' in \emph{Proc. ACM AISec Workshop}, 2023.
+\bibitem{owasp2025llm}
+OWASP Foundation, ``OWASP Top 10 for LLM applications,'' 2025. [Online]. Available: \url{https://genai.owasp.org}
+\bibitem{hx711}
+Avia Semiconductor, ``HX711: 24-bit analog-to-digital converter for weigh scales,'' datasheet.
+\end{thebibliography}
+
+\end{document}
