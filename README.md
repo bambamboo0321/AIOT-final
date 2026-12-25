@@ -47,58 +47,61 @@ National Chung Hsing University, Department of Computer Science and Engineering.
 
 ```mermaid
 flowchart LR
-  S["Raspberry Pi + 2 Load Cells"] --> W["Sensor Worker + FSM"]
-  W --> A["FastAPI"]
-  A <--> D[("Supabase PostgreSQL")]
-  U["Discord（MVP） / LINE（規劃）"] <--> N["n8n Domain AI Agent"]
-  N -->|Authorized Read-only Tools| A
-  U -->|Confirmation / Selection| A
-  A --> F["Dashboard（規劃）"]
+  WS["水杯秤（HX711）"] --> PI["Raspberry Pi 4<br/>sensor workers"]
+  FS["食物秤（HX711）"] --> PI
+  PI --> API["FastAPI"]
+  API <--> DB[("Supabase PostgreSQL")]
+  WEB["Web App<br/>（Discord 登入）"] <--> API
+  DC["Discord Bot"] <--> API
+  WEB --> N8N["n8n AI 助理<br/>（Groq LLM）"]
+  DC --> N8N
+  N8N -->|唯讀工具，身分由流程固定| API
+```
+
+- **換人**：兩台秤共用一份「目前使用者＋版本號」；量測中換人會暫停，換回後記給原主人。
+- **本人確認**：重量下降只是候選事件，本人在 Web App 或 Discord 確認後才寫入。
+- **AI 助理**：只有一個唯讀工具，不直接連資料庫；查誰由流程決定，LLM 無法改。
+
+## Repository Structure
+
+```text
+hardware/               感測器驅動、校正、食物秤 live（smartintake_hw）與水杯秤 worker（water_worker）
+backend/api/            FastAPI：飲水、換人（H4）、食物記錄與照片辨識、Web App API
+database/               PostgreSQL migrations、營養資料匯入腳本與測試
+frontend/web/           Web App（React + Vite）：今日、飲食、我的
+integrations/discord/   Discord Bot（確認、換人指令、通知）
+integrations/n8n/       AI 助理 workflow 說明
+contracts/              模組之間的介面規格（感測事件、換人、食物、Agent 工具）
+experiments/            E1–E5 與照片辨識的資料、腳本和結果
+deploy/                 Pi 上的 systemd 與 nginx 設定
+docs/                   報告（論文、講稿、Demo 流程）、設計稿、計畫與組員進度
 ```
 
 ## Documentation
 
 | 文件 | 內容 |
 |---|---|
-| [DESIGN.md](DESIGN.md) | 架構、資料流、核心演算法、Agent、實驗與安全 |
-| [Development Plan](docs/DEVELOPMENT_PLAN.md) | 四個 Phase、三人工作項目與驗收 |
-| [Contributing](docs/CONTRIBUTING.md) | Feature Branch、PR、跨組溝通與修改規範 |
-| [Sensor Event Contract](contracts/sensor-event.md) | 裝置事件、Session 歸屬、冪等、錯誤處理 |
-| [Agent Tool Contract](contracts/agent-tools.md) | 六個唯讀工具、授權與輸出語意 |
-| [Interaction Contract](contracts/interactions.md) | Discord／LINE、飲水確認、食物與多人切換 |
-| [Experiments](experiments/README.md) | E1–E5 Ground Truth 與驗證計畫 |
-| [Future Work](docs/FUTURE_WORK.md) | Apple Health、InBody、Personal Wellness Score |
+| [H3 報告](docs/report/h3.md)、[H4 報告](docs/report/h4.md) | 食物秤與雙秤換人的實作、決定與實測 |
+| [contracts/](contracts/) | 感測事件、換人、食物、Agent 工具等介面規格 |
+| [experiments/](experiments/README.md) | 各實驗的真值、步驟與結果 |
+| [deploy/](deploy/) | Pi 與 Web App 的部署設定 |
+| [docs/report/](docs/report/) | 論文、講稿、Demo 流程 |
+| [DESIGN.md](DESIGN.md) | 原始設計文件（部分內容為規劃階段，與實作不同處以各報告為準） |
 
-## Repository Structure
+## Running Tests
 
-```text
-hardware/              Raspberry Pi sensor, calibration, FSM [A]
-backend/               FastAPI and Analytics [B]
-database/              PostgreSQL migrations and food data mapping [B]
-agent/                 Tool schema, domain knowledge, E5 tests [B]
-integrations/n8n/       Workflow exports [C]
-integrations/discord/   Discord Bot [C]
-integrations/line/      LINE API integration [C, planned]
-frontend/              Dashboard [C, planned]
-contracts/             Cross-team interface drafts [A+B+C]
-experiments/           E1–E5 reproducible evaluation
-docs/                  Planning, collaboration, future research
+```bash
+# 硬體（不需安裝套件，不碰 GPIO）
+cd hardware && python3 -m unittest discover -s tests
+cd hardware && python3 -m unittest discover -s water_worker/tests -t .
+
+# 後端與資料庫（需要 .venv 與臨時 PostgreSQL，不連正式庫）
+.venv/bin/python -m pytest -v backend/api/tests
+.venv/bin/python -m pytest -v database/tests
 ```
-
-## Getting Started（現階段）
-
-1. 先讀 [開發計畫](docs/DEVELOPMENT_PLAN.md)，確認各自的 Phase 1。
-2. 先 review [三份 Contracts](contracts/)，決定 JSON Schema／認證／Session／錯誤格式，再實作。
-3. 使用各目錄 README 開發獨立模組與 Mock Data，不要等待所有硬體到齊。
-4. 每個功能建立 Feature Branch 與 PR，依 [協作規範](docs/CONTRIBUTING.md) 合併。
-5. 實際 Installation、How to Run、Demo 指令在模組可運作、驗證後補齊；**目前不宣稱專案可一鍵執行**。
-
-## Evaluation & Final Handover
-
-E1 重量精度、E2 事件偵測、E3 三人歸屬、E4 手動 vs 半自動效率、E5 至少 30 個 Agent 測試案例。完整交付需有可執行程式碼、資料來源、重現流程、真實結果、超過 20 頁簡報、超過 10 分鐘影片。
 
 ## Safety & Scope
 
-禁止將 `.env`、私鑰、Bot Token、Supabase service-role key、真實健康紀錄與含機密的 n8n Workflow 匯出提交 GitHub。最小化收集個人資料，查詢授權由 FastAPI 強制執行。
+禁止將 `.env`、私鑰、Bot Token、Supabase service-role key、Groq 金鑰、真實健康紀錄與含機密的 n8n Workflow 匯出提交 GitHub。最小化收集個人資料，查詢授權由 FastAPI 強制執行。
 
-Apple Health、InBody、睡眠／身體組成趨勢、Personal Wellness Score 和食物影像辨識列為 **Future Work**，不增加當前 MVP 的實作承諾。
+未完成與未來工作：三人同時在場的實機輪換、E4 記錄效率、AI 助理查詢飲食紀錄、LINE 與 Apple Health 串接。
